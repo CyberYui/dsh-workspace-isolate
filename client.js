@@ -68,23 +68,8 @@ window.__ModuleLoader__.load({
       'body[data-ds-dark-theme][data-we-glass-page] .wg-chip{',
       '  --wg-tint:var(--we-surface-tint-dark,#0d1524);',
       '}',
-      '.wg-popover{',
-      '  --wg-base:var(--we-panel-color,var(--dsw-alias-bg-layer-1,#f9fafb));',
-      '  --wg-tint:var(--we-surface-tint-light,#ffffff);',
-      '  --wg-border:var(--dsw-alias-border-l2,rgba(128,128,128,.34));',
-      '  --wg-bg:var(--wg-base);',
-      '  --wg-bg-raised:var(--we-panel-color,var(--dsw-alias-bg-layer-1,#ffffff));',
-      '  background:var(--wg-bg);',
-      '  border:1px solid var(--wg-border);',
-      '}',
-      'body[data-we-glass-page] .wg-popover{',
-      '  --wg-bg:color-mix(in srgb,var(--wg-tint) calc(var(--wg-surface-opacity,0.85)*0.3*100%),color-mix(in srgb,var(--wg-base) calc(var(--wg-surface-opacity,0.85)*100%),transparent));',
-      '  --wg-bg-raised:color-mix(in srgb,var(--wg-tint) calc(var(--wg-surface-opacity,0.85)*0.38*100%),color-mix(in srgb,var(--we-panel-color,var(--dsw-alias-bg-layer-1,#ffffff)) calc(var(--wg-surface-opacity,0.85)*100%),transparent));',
-      '}',
-      'body[data-ds-dark-theme][data-we-glass-page] .wg-popover{',
-      '  --wg-tint:var(--we-surface-tint-dark,#0d1524);',
-      '  --wg-bg-raised:color-mix(in srgb,var(--wg-tint) calc(var(--wg-surface-opacity,0.85)*0.38*100%),color-mix(in srgb,var(--we-panel-color,#2c2c2e) calc(var(--wg-surface-opacity,0.85)*100%),transparent));',
-      '}',
+      // popover 的表面配方（方案 C）已并入下方 PANEL_CSS 的 .wg-popover,.wg-panel 规则，
+      // 同一套颜色科学只写一遍；CHIP_CSS 与 PANEL_CSS 都在 apply 时无条件注入。
     ].join('\n')
     const ensureChipCss = () => {
       if (typeof document === 'undefined') return null
@@ -122,21 +107,24 @@ window.__ModuleLoader__.load({
     const PANEL_CSS = [
       // 表面配方见 CHIP_CSS 顶部注释（方案 C）：基色 --we-panel-color、
       // 釉色 --we-surface-tint-light/dark、浓度 --wg-surface-opacity（滑杆）。
-      '.wg-panel{',
+      // popover 与 panel 共用同一套表面配方（方案 C）：同一条选择器列表只写一遍，
+      // 长 color-mix 配方不再抄两份，改一处不会漏另一处。
+      // popover 的表面规则也放在这里，因为 CHIP_CSS 与 PANEL_CSS 都在 apply 时无条件注入。
+      '.wg-popover,.wg-panel{',
       '  --wg-base:var(--we-panel-color,var(--dsw-alias-bg-layer-1,#f9fafb));',
       '  --wg-tint:var(--we-surface-tint-light,#ffffff);',
-      '  --wg-border:var(--dsw-alias-border-l2,rgba(128,128,128,.26));',
       '  --wg-bg:var(--wg-base);',
       '  --wg-bg-raised:var(--we-panel-color,var(--dsw-alias-bg-layer-1,#ffffff));',
       '  background:var(--wg-bg);',
       '  border:1px solid var(--wg-border);',
-      '  border-radius:10px;',
       '}',
-      'body[data-we-glass-page] .wg-panel{',
+      '.wg-popover{--wg-border:var(--dsw-alias-border-l2,rgba(128,128,128,.34))}',
+      '.wg-panel{--wg-border:var(--dsw-alias-border-l2,rgba(128,128,128,.26));border-radius:10px}',
+      'body[data-we-glass-page] .wg-popover,body[data-we-glass-page] .wg-panel{',
       '  --wg-bg:color-mix(in srgb,var(--wg-tint) calc(var(--wg-surface-opacity,0.85)*0.3*100%),color-mix(in srgb,var(--wg-base) calc(var(--wg-surface-opacity,0.85)*100%),transparent));',
       '  --wg-bg-raised:color-mix(in srgb,var(--wg-tint) calc(var(--wg-surface-opacity,0.85)*0.38*100%),color-mix(in srgb,var(--we-panel-color,var(--dsw-alias-bg-layer-1,#ffffff)) calc(var(--wg-surface-opacity,0.85)*100%),transparent));',
       '}',
-      'body[data-ds-dark-theme][data-we-glass-page] .wg-panel{',
+      'body[data-ds-dark-theme][data-we-glass-page] .wg-popover,body[data-ds-dark-theme][data-we-glass-page] .wg-panel{',
       '  --wg-tint:var(--we-surface-tint-dark,#0d1524);',
       '  --wg-bg-raised:color-mix(in srgb,var(--wg-tint) calc(var(--wg-surface-opacity,0.85)*0.38*100%),color-mix(in srgb,var(--we-panel-color,#2c2c2e) calc(var(--wg-surface-opacity,0.85)*100%),transparent));',
       '}',
@@ -187,8 +175,8 @@ window.__ModuleLoader__.load({
       '.wg-grow{flex:1;min-width:0}',
       '.wg-switch{flex-shrink:0;margin-top:2px;width:30px;height:16px;border-radius:8px;border:none;padding:0;cursor:pointer;background:color-mix(in srgb,var(--dsw-alias-label-tertiary,#8b9097) 42%,transparent)}',
       '.wg-switch--on{background:var(--dsw-static-green-500,#22c55e)}',
-      '.wg-switch__thumb{display:block;width:12px;height:12px;border-radius:6px;background:#ffffff;margin-left:2px;transition:margin-left .12s ease}',
-      '.wg-switch--on .wg-switch__thumb{margin-left:16px}',
+      '.wg-switch__thumb{display:block;width:12px;height:12px;border-radius:6px;background:#ffffff;margin-left:2px;transform:translateX(0);transition:transform .12s ease}',
+      '.wg-switch--on .wg-switch__thumb{transform:translateX(14px)}',
       '.wg-diag{margin-top:10px;flex-shrink:0}',
       '.wg-diag-body{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;font-size:10px;color:var(--dsw-alias-label-tertiary,#757a81);white-space:pre-wrap;word-break:break-word;margin-top:4px}',
       '.wg-range{display:flex;align-items:center;gap:8px;margin-top:8px}',

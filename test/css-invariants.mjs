@@ -73,10 +73,12 @@ const hardInk = colorDecls.filter((d) => d.includes("--dsw-static-neutral-bluish
 ok(hardInk.length === 0, "仍有写死 neutral-bluish 的文字色: " + JSON.stringify(hardInk));
 
 // 4. 玻璃两个变体
+// popover 与 panel 的表面配方合并成逗号选择器列表，所以选择器后面可能是 "," 也可能是 "{"
+const selRe = (sel) => new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\s*([,{])");
 for (const sel of ["body[data-we-glass-page] .wg-panel", "body[data-ds-dark-theme][data-we-glass-page] .wg-panel",
                    "body[data-we-glass-page] .wg-chip", "body[data-ds-dark-theme][data-we-glass-page] .wg-chip",
                    "body[data-we-glass-page] .wg-popover", "body[data-ds-dark-theme][data-we-glass-page] .wg-popover"]) {
-  ok(css.includes(sel + "{"), "缺少玻璃变体 " + sel);
+  ok(selRe(sel).test(css), "缺少玻璃变体 " + sel);
 }
 
 // 5. 方案 C：基色 --we-panel-color + 釉色 --we-surface-tint-* + 本插件浓度 --wg-surface-opacity
@@ -108,9 +110,20 @@ ok(src.includes("tt('appearance.preview.copy')") && src.includes("tt('appearance
 ok(src.includes("const previewGroups") && src.includes("const previewOfficial") && src.includes("const previewCommunity"),
    "缺少预览数据（previewGroups / previewOfficial / previewCommunity）");
 ok(src.includes("className: 'wg-chip', style: S.chip"), "预览里的 chip 未复用真实 chip 的 className/style");
+// 9. popover 与 panel 的表面配方只写一遍：玻璃基色配方全仓只应出现在 chip 与
+//    「popover,panel」合并规则两处；popover 与 panel 必须共用同一条选择器列表。
+const glassBgRefs = css.split("--wg-surface-opacity,0.85)*0.3*100%").length - 1;
+ok(glassBgRefs === 2, "玻璃基色配方应只出现在 chip 与 popover/panel 合并规则里，实际 " + glassBgRefs + " 份");
+ok(css.includes("body[data-we-glass-page] .wg-popover,body[data-we-glass-page] .wg-panel{"),
+   "popover/panel 玻璃规则未合并成一条选择器列表");
+ok(!css.includes("body[data-we-glass-page] .wg-popover{") && !css.includes("body[data-ds-dark-theme][data-we-glass-page] .wg-popover{"),
+   "popover 又单独写了一份玻璃规则（应合并进逗号选择器列表）");
+ok((css.match(/body\[data-we-glass-page\] \.wg-panel\{/g) || []).length === 1,
+   "panel 的玻璃规则应为合并后的那一条");
+
 if (fails.length) {
   console.log("FAIL " + fails.length + " 项：");
   for (const f of fails) console.log("  - " + f);
   process.exit(1);
 }
-console.log("PASS 玻璃适配样式回归（8 组不变量） — " + path.basename(file));
+console.log("PASS 玻璃适配样式回归（9 组不变量） — " + path.basename(file));
