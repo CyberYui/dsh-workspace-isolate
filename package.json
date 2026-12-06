@@ -1,6 +1,6 @@
 {
   "name": "@cyberyui/dsh-workspace-isolate",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "type": "module",
   "description": "Per-workspace plugin and skill inventory, with per-workspace plugin isolation.",
   "license": "MIT",
