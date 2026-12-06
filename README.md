@@ -20,9 +20,19 @@ DSH 的插件是**按 profile 全局加载**的：`cordis.patch.yml` 里写 `dis
 
 ## 界面
 
-![侧边栏面板与会话 chip 的结构预览](docs/screenshots/panel-preview.png)
+**侧边栏面板** —— 外观滑杆（含 chip 压在正文上的实时预览）、工作区列表、每个工作区的插件 / 技能清单。
 
-> 上图是按 `client.js` 的 DOM 结构与 `PANEL_CSS` / `CHIP_CSS` 样式令牌 1:1 复刻的**静态预览**，
+![侧边栏面板](docs/screenshots/panel-preview.png)
+
+**会话 chip 的浮层 · 插件页** —— 按来源（官方 / 社区）分卡的插件清单，可展开看单个条目。
+
+![浮层·插件页](docs/screenshots/popover-plugins.png)
+
+**会话 chip 的浮层 · 技能页** —— 技能按来源分组，行内标注来源与说明。
+
+![浮层·技能页](docs/screenshots/popover-skills.png)
+
+> 三张图是按 `client.js` 的 DOM 结构与 `PANEL_CSS` / `CHIP_CSS` 样式令牌 1:1 复刻的**静态预览**，
 > 不是运行截图（DSH 的界面在 Electron 渲染进程里，需要登录态才能截）。数据为示例。
 
 - **侧边栏面板**：跨工作区管理。工作区列表、每个工作区的插件/技能开关、「保存并启用 / 捕获当前状态 / 清空 / 停用」。
@@ -39,6 +49,19 @@ dsh plugin add @cyberyui/dsh-workspace-isolate --profile desktop
 再跑一次 `pnpm install`。
 
 装完需要**重启 DSH**：插件的 `cordis.patch.yml` 只在 profile 加载时读取。
+
+## 宿主要求
+
+写在 `package.json` 的 `engines.dsh`：
+
+| 项 | 要求 |
+| --- | --- |
+| DSH | `>=0.2.0-rc.1 <0.3.0-0` |
+| 运行时依赖 | 无（只用 DSH 核心服务 `loader` / `workspaceRegistry` / `skills` / `connection`，可选 `agents`） |
+| 构建步骤 | 无，`index.js` / `client.js` 直接是产物 |
+
+`engines.dsh` 是**声明性**的：DSH 的安装器与加载器都不强制它（见
+`@deepseek-ai/dsh-package-manifest` 的 Known Limitations），写它只是让市场与插件管理页能显示宿主要求。
 
 ## 语义：哪些开关不会生效
 
