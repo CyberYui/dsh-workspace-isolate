@@ -283,7 +283,7 @@ window.__ModuleLoader__.load({
         'search.noResults': 'No plugin or skill matches.',
         'hint.live': 'Gating switches apply immediately; no DSH restart is needed.',
         'hint.restart.profile': 'Entries turned off in cordis.patch.yml need a DSH restart after you edit them.',
-        'hint.skills.explorer': 'Skill switches are written by dsh-skill-explorer. A running session may not reload them at once - start a new session if nothing changes.',
+        'hint.skills.explorer': 'Skill toggles are written through dsh-skill-explorer when that plugin is loaded. A running session may not reload them at once - start a new session if nothing changes.',
         'badge.official': 'official',
         'badge.community': 'community',
         'badge.internal': 'internal',
@@ -382,7 +382,7 @@ window.__ModuleLoader__.load({
         'search.noResults': '没有匹配的插件或技能。',
         'hint.live': '门控开关实时生效，无需重启 DSH。',
         'hint.restart.profile': '在 cordis.patch.yml 里关闭的条目，改完需要重启 DSH。',
-        'hint.skills.explorer': '技能开关由 dsh-skill-explorer 写入。正在进行的会话不一定立刻重新加载技能；没有变化就新开会话。',
+        'hint.skills.explorer': '技能开关经由 dsh-skill-explorer 写入（该插件需已加载）。正在进行的会话不一定立刻重新加载技能；没有变化就新开会话。',
         'badge.official': '官方',
         'badge.community': '社区',
         'badge.internal': '内部',
@@ -973,24 +973,30 @@ window.__ModuleLoader__.load({
       }
       const official = matched.filter(function (skill) { return kindOfSkill(skill) === 'official' })
       const community = matched.filter(function (skill) { return kindOfSkill(skill) !== 'official' })
+      // 卡片 + 行布局，与插件列表、资源管理器技能一致：描述换行显示在名字下面。
+      // 不用四列表格 —— 弹窗只有 360px 宽，表格会把描述挤进最右侧一栏。
       const renderRow = function (skill) {
-        return h('tr', { key: skill.name + ':' + (skill.provider || skill.source || '') },
-          h('td', { style: { ...S.skillTd, ...S.name } }, skill.name),
-          h('td', { style: S.skillTd }, h('span', { style: S.pill }, kindOfSkill(skill) === 'official' ? tt('badge.official') : tt('badge.community'))),
-          h('td', { style: { ...S.skillTd, ...S.mono } }, skill.provider || skill.source || ''),
-          h('td', { style: S.skillDesc }, skill.description || ''))
+        const kind = kindOfSkill(skill)
+        const source = skill.provider || skill.source || ''
+        return h('div', { key: skill.name + ':' + source, className: 'wg-entry', style: { ...S.entryRow, alignItems: 'flex-start' } },
+          h('div', { className: 'wg-grow', style: { ...S.grow, minWidth: 0 } },
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' } },
+              h('span', { style: { fontWeight: 500, fontSize: 12 } }, skill.name),
+              source ? h('span', { className: 'wg-pill', style: { ...S.pill, ...S.mono } }, source) : null,
+              h('span', { className: srcClass(kind), style: { marginLeft: 2 } }, srcLabel(kind))),
+            skill.description ? h('div', { className: 'wg-card-desc', style: { ...S.skillDesc, padding: 0 }, title: skill.description }, skill.description) : null))
       }
-      return h('table', { style: S.table },
-        h('thead', null, h('tr', null,
-          h('th', { style: S.skillTh }, tt('col.name')),
-          h('th', { style: S.skillTh }, tt('col.state')),
-          h('th', { style: S.skillTh }, tt('col.source')),
-          h('th', { style: S.skillTh }, tt('col.description')))),
-        h('tbody', null,
-          community.length > 0 || official.length === 0
-            ? community.map(renderRow)
-            : null,
-          official.map(renderRow)))
+      const renderGroup = function (kind, rows) {
+        if (rows.length === 0) return null
+        return h('div', { key: kind, className: cardClass(kind), style: S.card },
+          h('div', { className: 'wg-card-head', style: S.cardHead },
+            h('span', { className: 'wg-card-title', style: { ...S.cardTitle, fontSize: 12 } }, srcLabel(kind)),
+            h('span', { className: 'wg-pill', style: { fontSize: 10 } }, String(rows.length))),
+          h('div', { style: { marginTop: 4 } }, rows.map(renderRow)))
+      }
+      return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 6 } },
+        renderGroup('community', community),
+        renderGroup('official', official))
     }
 
     /**
