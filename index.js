@@ -42,6 +42,26 @@ function emptyState() {
   return { version: STATE_VERSION, activeWorkspaceId: null, autoFollow: false, surfaceOpacity: 85, workspaces: {} }
 }
 
+/**
+ * Workspace ids become keys in a plain object (state.workspaces), so an id
+ * such as "__proto__" or "constructor" would not create an own property: it
+ * would reach Object.prototype and pollute every object in the process,
+ * including the loader's own state. Ids arrive from /arm, /follow, /disabled
+ * and /capture, so they are validated before they are used as a key. A state
+ * file edited by hand is filtered the same way, because it is read with the
+ * same trust.
+ */
+const RESERVED_WORKSPACE_IDS = new Set(['__proto__', 'constructor', 'prototype'])
+
+/** Returns a safe workspace id, or null when the id cannot be used as a key. */
+function normalizeWorkspaceId(id) {
+  if (typeof id !== 'string') return null
+  const trimmed = id.trim()
+  if (!trimmed) return null
+  if (RESERVED_WORKSPACE_IDS.has(trimmed)) return null
+  return trimmed
+}
+
 function normalizeState(raw) {
   const state = emptyState()
   if (!raw || typeof raw !== 'object') return state
@@ -56,6 +76,7 @@ function normalizeState(raw) {
   if (workspaces && typeof workspaces === 'object') {
     for (const [id, value] of Object.entries(workspaces)) {
       if (!value || typeof value !== 'object') continue
+      if (RESERVED_WORKSPACE_IDS.has(id)) continue
       const disabled = Array.isArray(value.disabled)
         ? value.disabled.filter(function (item) { return typeof item === 'string' })
         : []
@@ -692,8 +713,9 @@ export function apply(ctx, config) {
       requestBody: 'buffered',
       fetch: async function (request) {
         const body = await readBody(request)
-        if (typeof body.workspaceId !== 'string') return json({ ok: false, error: 'workspaceId is required' }, 400)
-        const result = await arm(body.workspaceId, Boolean(body.armed))
+        const id = normalizeWorkspaceId(body.workspaceId)
+        if (!id) return json({ ok: false, error: 'workspaceId is required' }, 400)
+        const result = await arm(id, Boolean(body.armed))
         if (result.deferred) {
           return json({ ok: false, error: result.deferred, deferred: result.deferred, running: result.running, changes: [] }, 409)
         }
@@ -712,8 +734,10 @@ export function apply(ctx, config) {
         }
         const base = { ok: true, autoFollow: Boolean(state.autoFollow) }
         if (typeof body.workspaceId !== 'string') return json(base)
+        const id = normalizeWorkspaceId(body.workspaceId)
+        if (!id) return json({ ...base, error: 'workspaceId is required', changes: [] }, 400)
         if (!state.autoFollow) return json({ ...base, deferred: 'follow-off', changes: [] })
-        const result = await arm(body.workspaceId, true)
+        const result = await arm(id, true)
         if (result.deferred) {
           return json({ ...base, deferred: result.deferred, running: result.running, changes: [] })
         }
@@ -743,7 +767,8 @@ export function apply(ctx, config) {
       requestBody: 'buffered',
       fetch: async function (request) {
         const body = await readBody(request)
-        if (typeof body.workspaceId !== 'string') return json({ ok: false, error: 'workspaceId is required' }, 400)
+        const id = normalizeWorkspaceId(body.workspaceId)
+        if (!id) return json({ ok: false, error: 'workspaceId is required' }, 400)
         // Protected entries are never managed by gating, so they are not
         // written into the policy either; otherwise the UI would show them as
         // switched off while the loader keeps them on.
@@ -779,14 +804,14 @@ export function apply(ctx, config) {
           ignored.push(id)
           return false
         })
-        if (!state.workspaces[body.workspaceId]) {
-          state.workspaces[body.workspaceId] = { disabled: [], updatedAt: Date.now() }
+        if (!state.workspaces[id]) {
+          state.workspaces[id] = { disabled: [], updatedAt: Date.now() }
         }
-        state.workspaces[body.workspaceId].disabled = adoptable
-        state.workspaces[body.workspaceId].updatedAt = Date.now()
+        state.workspaces[id].disabled = adoptable
+        state.workspaces[id].updatedAt = Date.now()
         await persist()
-        const changes = state.activeWorkspaceId === body.workspaceId
-          ? await applyGating(body.workspaceId)
+        const changes = state.activeWorkspaceId === id
+          ? await applyGating(id)
           : []
         return json({ ok: true, ignored: ignored, changes: changes, state: await snapshot() })
       },
@@ -797,7 +822,8 @@ export function apply(ctx, config) {
       requestBody: 'buffered',
       fetch: async function (request) {
         const body = await readBody(request)
-        if (typeof body.workspaceId !== 'string') return json({ ok: false, error: 'workspaceId is required' }, 400)
+        const id = normalizeWorkspaceId(body.workspaceId)
+        if (!id) return json({ ok: false, error: 'workspaceId is required' }, 400)
         const profileOff = profileDisabledIds()
         const disabled = entryRows(loader, null, null, protect, profileOff)
           .filter(function (row) {
@@ -809,14 +835,14 @@ export function apply(ctx, config) {
             return true
           })
           .map(function (row) { return row.id })
-        if (!state.workspaces[body.workspaceId]) {
-          state.workspaces[body.workspaceId] = { disabled: [], updatedAt: Date.now() }
+        if (!state.workspaces[id]) {
+          state.workspaces[id] = { disabled: [], updatedAt: Date.now() }
         }
-        state.workspaces[body.workspaceId].disabled = disabled
-        state.workspaces[body.workspaceId].updatedAt = Date.now()
+        state.workspaces[id].disabled = disabled
+        state.workspaces[id].updatedAt = Date.now()
         await persist()
-        const changes = state.activeWorkspaceId === body.workspaceId
-          ? await applyGating(body.workspaceId)
+        const changes = state.activeWorkspaceId === id
+          ? await applyGating(id)
           : []
         return json({ ok: true, disabled: disabled, changes: changes })
       },

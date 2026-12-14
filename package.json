@@ -1,6 +1,6 @@
 {
   "name": "@cyberyui/dsh-workspace-isolate",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "type": "module",
   "description": "Per-workspace plugin and skill inventory, with per-workspace plugin isolation.",
   "license": "MIT",
@@ -21,7 +21,7 @@
     "gating"
   ],
   "engines": {
-    "dsh": ">=0.2.0-rc.1 <0.3.0-0"
+    "dsh": ">=0.2.0-rc.1 <0.4.0-0"
   },
   "exports": {
     ".": "./index.js",
@@ -52,7 +52,7 @@
     }
   },
   "scripts": {
-    "test": "node .github/scripts/repo-hygiene.mjs verify && node test/host-regression.mjs && node test/css-invariants.mjs && node test/panel-search.mjs && node test/checks-update-retry.mjs",
-    "verify": "node .github/scripts/repo-hygiene.mjs verify && node test/host-regression.mjs && node test/css-invariants.mjs && node test/panel-search.mjs && node test/checks-update-retry.mjs"
+    "test": "node .github/scripts/repo-hygiene.mjs verify && node test/host-regression.mjs && node test/css-invariants.mjs && node test/panel-search.mjs && node test/checks-update-retry.mjs && node test/workspace-id-guard.mjs",
+    "verify": "node .github/scripts/repo-hygiene.mjs verify && node test/host-regression.mjs && node test/css-invariants.mjs && node test/panel-search.mjs && node test/checks-update-retry.mjs && node test/workspace-id-guard.mjs"
   }
 }
