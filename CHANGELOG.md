@@ -5,6 +5,26 @@
 
 ## [Unreleased]
 
+### 安全
+
+- 9 条本地路由全部加上调用方校验：`Host` 必须是 loopback（`localhost` / `127.0.0.1` / `[::1]`），
+  写请求（`POST` / `PUT`）再校验 `Origin` 与 `Sec-Fetch-Site`。此前只校验路径，一个把域名解析到
+  `127.0.0.1` 的网页就能读写工作区策略。新增 `allowedHosts` 配置项，给反向代理 / 内网访问用。
+- `/diag` 加入大小上限：请求体超过 8 KB 返回 413，落盘的 JSON 行截断到 8 KB，`diag.log` 超过 1 MB 时轮转为 `diag.log.1`。
+  此前该路由无上限地追加写，本机任意进程都能把它写成任意大的文件。
+- 新增 `test/route-guard.mjs`（9 项），`npm test` / `npm run verify` 已包含。
+
+### 界面
+
+- 侧栏面板重排：外观整块（滑杆 + 实时预览 + 提示）默认收起成一行 `<details>`。
+  它原本固定占约 230px，把插件清单压到面板最底部；收起后清单直接出现在首屏。
+- 工作区从「每行一条、两行文本」的长条列表改成单行下拉框 + 一行当前路径，
+  四个工作区原本要占约 180px，现在占一行。
+- 预览里的 chip 不再绝对定位压在示例正文上：改成 flex 换行，长工作区名换行到下一行，
+  并在窄面板下自动收缩（`min-width:0` + 省略号），不再溢出虚线框。
+- 操作区不再套在卡片里（卡片套卡片）：`.wg-card` → `.wg-ops`。
+- 两个都叫「刷新」的按钮拆开：读状态的仍是「刷新」，`POST /apply` 的改为「重新应用」。
+
 ### 新增
 
 - README 徽章从 3 个扩到 9 个：npm 版本、DSH 兼容区间、平台、dsh.so 风险评级、dsh.so 安装验证、awesome-dsh-plugin。
@@ -19,6 +39,8 @@
 - README / CONTRIBUTING 里的本机绝对路径（`D:/DSH_Assets/...`、`D:/DeepSeekWorkspace/...`、`C:/Users/<you>/...`）
   改成占位符与 `<home>` 说明，仓库不再带维护者机器布局。
 - 删掉两个误入版本库的文件：`CON`（Windows 保留设备名，来自一次误操作的重定向）与 `package.json.bak-202616`。
+- `test/css-invariants.mjs` 增加第 10 组不变量：`.wg-details` / `.wg-ops` / `.wg-wsbar` / `.wg-wssel`
+  与「chip 可收缩」规则必须在，防止以后又改回绝对定位或卡片套卡片。
 
 ### 变更
 

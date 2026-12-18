@@ -22,6 +22,10 @@ export const inject = ['loader', 'workspaceRegistry', 'skills', 'connection']
 const ROUTE = '/api/dsh-workspace-isolate'
 const STATE_VERSION = 1
 
+/** Largest /diag payload accepted, and the size at which diag.log is rotated. */
+const DIAG_MAX_BYTES = 8192
+const DIAG_LOG_LIMIT = 1024 * 1024
+
 /** Entries that must never be switched off by gating. */
 const BUILTIN_PROTECTED = ['dsh-base', 'dsh-web-app', 'workspace-isolate', 'dsh-workspace-isolate']
 
@@ -36,6 +40,12 @@ export const Config = z.object({
   protectIds: z.array(z.string()).default([]),
   /** Overrides the state file location. Empty = <home>/dsh-workspace-isolate/workspaces.json */
   dataFile: z.string().default(''),
+  /**
+   * Extra Host values the local routes accept besides loopback. Needed only when
+   * the panel is reached through a reverse proxy or a tunnel (a hostname or a
+   * LAN address); the default keeps the routes reachable from this machine only.
+   */
+  allowedHosts: z.array(z.string()).default([]),
 })
 
 function emptyState() {
@@ -297,6 +307,73 @@ function json(data, status) {
     status: status || 200,
     headers: { 'content-type': 'application/json; charset=utf-8' },
   })
+}
+
+/** Host without its port, lower-cased. Bracketed IPv6 keeps its brackets. */
+export function hostWithoutPort(host) {
+  if (typeof host !== 'string') return ''
+  const value = host.trim().toLowerCase()
+  if (!value) return ''
+  if (value[0] === '[') {
+    const end = value.indexOf(']')
+    return end === -1 ? value : value.slice(0, end + 1)
+  }
+  const colon = value.indexOf(':')
+  return colon === -1 ? value : value.slice(0, colon)
+}
+
+/** True for the loopback names a browser can address: localhost, 127/8, ::1. */
+export function isLoopbackHost(host) {
+  const bare = hostWithoutPort(host)
+  if (!bare) return false
+  if (bare === 'localhost' || bare === '::1' || bare === '[::1]' || bare === '0.0.0.0') return true
+  return /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(bare)
+}
+
+/**
+ * Refuse a request that did not come from this machine's own panel.
+ *
+ * The routes live on the same origin as the panel, so a page on the public web
+ * cannot read them directly - but it can rebind its own DNS name to 127.0.0.1
+ * and then the browser sends Host: <attacker name> while the connection lands
+ * here. Checking Host closes that, and checking Origin and Sec-Fetch-Site on
+ * writes closes the remaining cross-origin cases. A request with no Host header
+ * is not from a browser and is left alone.
+ *
+ * Returns a Response when the request must be refused, null when it may run.
+ */
+export function guardRequest(request, options) {
+  const opts = options || {}
+  // A real Request always carries headers. The test harness passes a plain
+  // object instead, so read defensively: no headers means no Host, and a
+  // request without a Host is not a browser and is left alone.
+  const headers = request && request.headers
+  const get = headers && typeof headers.get === 'function'
+    ? function (name) { return headers.get(name) }
+    : function () { return '' }
+  const host = get('host') || ''
+  const bare = hostWithoutPort(host)
+  if (bare) {
+    const allowed = opts.allowedHosts || []
+    if (!isLoopbackHost(bare) && allowed.indexOf(bare) === -1) {
+      return json({ ok: false, error: 'host not allowed', host: bare }, 403)
+    }
+  }
+  if (opts.mutating) {
+    const site = get('sec-fetch-site')
+    if (site && site !== 'same-origin' && site !== 'none') {
+      return json({ ok: false, error: 'cross-site request refused', site: site }, 403)
+    }
+    const origin = get('origin')
+    if (origin) {
+      let originHost = ''
+      try { originHost = hostWithoutPort(new URL(origin).host) } catch { originHost = '' }
+      if (!originHost || originHost !== bare) {
+        return json({ ok: false, error: 'origin not allowed' }, 403)
+      }
+    }
+  }
+  return null
 }
 
 export function apply(ctx, config) {
@@ -865,11 +942,31 @@ export function apply(ctx, config) {
       methods: ['POST'],
       requestBody: 'buffered',
       fetch: async function (request) {
+        // The panel posts a handful of booleans; anything past a few KB is a
+        // client bug or a probe, and this route appends to disk without a
+        // caller-visible limit, so it is capped on the way in and on the way out.
+        const declared = Number(request.headers.get('content-length') || 0)
+        if (Number.isFinite(declared) && declared > DIAG_MAX_BYTES) {
+          return json({ ok: false, error: 'diag payload too large' }, 413)
+        }
         const body = await readBody(request)
         try {
           const file = join(home, 'dsh-workspace-isolate', 'diag.log')
           await mkdir(dirname(file), { recursive: true })
-          await appendFile(file, JSON.stringify({ receivedAt: new Date().toISOString(), body: body }) + '\n', 'utf8')
+          let line = JSON.stringify({ receivedAt: new Date().toISOString(), body: body })
+          if (line.length > DIAG_MAX_BYTES) {
+            line = JSON.stringify({
+              receivedAt: new Date().toISOString(),
+              truncated: true,
+              bytes: line.length,
+              body: line.slice(0, 2000),
+            })
+          }
+          // Rotate rather than grow: this is a diagnostic tail, not an audit log.
+          try {
+            if (statSync(file).size > DIAG_LOG_LIMIT) await rename(file, file + '.1')
+          } catch { /* first write: nothing to rotate */ }
+          await appendFile(file, line + '\n', 'utf8')
         } catch (error) {
           console.warn('[workspace-isolate] cannot write diag log:', error.message)
         }
@@ -878,9 +975,24 @@ export function apply(ctx, config) {
     },
   ]
 
+  // Hosts beyond loopback that the routes still accept (reverse proxy, tunnel).
+  const allowedHosts = (config.allowedHosts || []).map(function (value) {
+    return String(value).trim().toLowerCase()
+  }).filter(Boolean)
+
   for (const route of routes) {
+    const mutating = route.methods.some(function (method) {
+      return method !== 'GET' && method !== 'HEAD'
+    })
+    const handler = route.fetch
     try {
-      connection.fetch.register(route)
+      connection.fetch.register(Object.assign({}, route, {
+        fetch: async function (request) {
+          const refusal = guardRequest(request, { mutating: mutating, allowedHosts: allowedHosts })
+          if (refusal) return refusal
+          return handler(request)
+        },
+      }))
     } catch (error) {
       console.warn('[workspace-isolate] cannot register route', route.path, error?.message || error)
     }

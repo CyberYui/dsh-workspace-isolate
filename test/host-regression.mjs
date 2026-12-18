@@ -160,6 +160,13 @@ async function call(world, routePath, method, body) {
     method: method,
     url: 'http://test' + ROUTE + routePath,
     json: async function () { return body === undefined ? {} : body },
+    // Mimic the panel's own origin, so the route guard lets the request
+    // through. The guard refuses a browser request with a non-loopback Host.
+    headers: {
+      get: function (name) {
+        return String(name).toLowerCase() === 'host' ? '127.0.0.1:8330' : null
+      },
+    },
   }
   const response = await route.fetch(request)
   return { status: response.status, body: await response.json() }

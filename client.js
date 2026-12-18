@@ -132,6 +132,16 @@ window.__ModuleLoader__.load({
       '.wg-ws{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:8px;border:1px solid transparent;background:transparent;cursor:pointer}',
       '.wg-ws:hover{background:color-mix(in srgb,var(--wg-bg) 76%,var(--dsw-alias-label-tertiary,#8b9097))}',
       '.wg-ws--on,.wg-ws--on:hover{background:color-mix(in srgb,var(--wg-bg) 56%,var(--dsw-alias-label-tertiary,#8b9097));border-color:var(--wg-border)}',
+      '.wg-wsbar{display:flex;align-items:center;gap:6px;flex-shrink:0}',
+      '.wg-wssel{flex:1 1 auto;min-width:0;font:inherit;font-size:12px;padding:4px 8px;border-radius:7px;border:1px solid var(--wg-border);background:var(--wg-bg-raised);color:var(--dsw-alias-label-primary,#1b1b1c);cursor:pointer}',
+      '.wg-wssel:focus{outline:none;border-color:var(--dsw-alias-border-l3,rgba(127,127,177,.34))}',
+      '.wg-details{background:var(--wg-bg-raised);border:1px solid var(--wg-border);border-left:3px solid rgba(128,128,128,.42);border-radius:9px;padding:6px 8px;flex-shrink:0}',
+      '.wg-details>summary{display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary,#61666b)}',
+      '.wg-details>summary::-webkit-details-marker{display:none}',
+      '.wg-details>summary::before{content:"▸";font-size:10px;width:10px;flex-shrink:0;color:var(--dsw-alias-label-tertiary,#8b9097);transition:transform .12s ease} ',
+      '.wg-details[open]>summary::before{transform:rotate(90deg)}',
+      '.wg-details-body{padding-top:6px}',
+      '.wg-ops{display:flex;flex-direction:column;flex-shrink:0}',
       '.wg-card{background:var(--wg-bg-raised);border:1px solid var(--wg-border);border-left:3px solid rgba(128,128,128,.42);border-radius:9px}',
       '.wg-card--official{border-left-color:var(--dsw-static-green-500,#22c55e)}',
       '.wg-card--community{border-left-color:var(--dsw-static-violet-600,#7c3aed)}',
@@ -182,11 +192,15 @@ window.__ModuleLoader__.load({
       '.wg-range{display:flex;align-items:center;gap:8px;margin-top:8px}',
       '.wg-range input{flex:1;min-width:0;cursor:pointer;accent-color:var(--dsw-static-green-500,#22c55e)}',
       '.wg-range-val{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;font-size:11px;color:var(--dsw-alias-label-secondary,#61666b);min-width:40px;text-align:right;font-variant-numeric:tabular-nums}',
-      '.wg-preview{position:relative;margin-top:8px;padding:10px 10px 8px;border-radius:8px;border:1px dashed var(--wg-border);background:color-mix(in srgb,var(--wg-bg) 58%,var(--dsw-alias-label-tertiary,#8b9097))}',
-      '.wg-preview-copy{font-size:12px;line-height:1.65;color:var(--dsw-alias-label-secondary,#757a81)}',
-      '.wg-preview-copy p{margin:0 0 6px}',
-      '.wg-preview-chipwrap{position:absolute;top:8px;right:8px;display:flex;max-width:72%}',
-      '.wg-preview-rows{display:flex;flex-direction:column;gap:6px;margin-top:8px}',
+      // 2026-12-18：预览改成 flex 换行，chip 不再绝对定位压在正文上（长工作区名会盖住文字）。
+      '.wg-preview{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 10px;margin-top:8px;padding:8px 10px;border-radius:8px;border:1px dashed var(--wg-border);background:color-mix(in srgb,var(--wg-bg) 58%,var(--dsw-alias-label-tertiary,#8b9097))}',
+      '.wg-preview-copy{flex:1 1 150px;min-width:0;font-size:12px;line-height:1.55;color:var(--dsw-alias-label-secondary,#757a81)}',
+      '.wg-preview-copy p{margin:2px 0}',
+      // chip 在 S.chip 里写死 maxWidth:280（内联样式，类选择器盖不掉），窄面板下会溢出，
+      // 所以这里给 chip 补 min-width:0 让 flex 收缩，文字交给 chipText 的省略号。
+      '.wg-preview-chipwrap{display:flex;flex:1 1 auto;min-width:0;max-width:100%}',
+      '.wg-preview-chipwrap>.wg-chip{min-width:0;flex:0 1 auto}',
+      '.wg-preview-rows{flex:1 1 100%;display:flex;flex-direction:column;gap:4px;margin-top:2px}',
       '.wg-search{flex:1 1 140px;min-width:0;box-sizing:border-box;font:inherit;font-size:12px;line-height:1.4;padding:3px 8px;border-radius:7px;border:1px solid var(--wg-border);background:var(--wg-bg-raised);color:inherit;outline:none}',
       '.wg-search:focus{border-color:var(--dsw-alias-border-l3,rgba(127,127,177,.34))}',
       '.wg-search::placeholder{color:var(--dsw-alias-label-tertiary,#8b9097)}',
@@ -295,8 +309,9 @@ window.__ModuleLoader__.load({
         'action.save': 'Save and apply',
         'action.capture': 'Capture current',
         'action.clear': 'Clear',
-        'action.refresh': 'Refresh',
-        'action.arm': 'Gate this workspace',
+'action.refresh': 'Refresh',
+      'action.apply': 'Re-apply',
+'action.arm': 'Gate this workspace',
         'action.unarm': 'Stop gating',
         'action.all.on': 'Enable all',
         'appearance': 'Appearance',
@@ -394,8 +409,9 @@ window.__ModuleLoader__.load({
         'action.save': '保存并应用',
         'action.capture': '捕获当前状态',
         'action.clear': '清空',
-        'action.refresh': '刷新',
-        'action.arm': '对本工作区启用门控',
+'action.refresh': '刷新',
+      'action.apply': '重新应用',
+'action.arm': '对本工作区启用门控',
         'action.unarm': '停止门控',
         'action.all.on': '全部开启',
         'appearance': '外观',
@@ -1463,63 +1479,67 @@ window.__ModuleLoader__.load({
         h('div', { className: 'wg-subtitle', style: S.subtitle }, tt('subtitle')),
         error ? h('div', { className: 'wg-banner wg-banner--error', style: { ...S.banner, ...S.error } }, String(error)) : null,
         notice ? h('div', { className: 'wg-banner wg-banner--ok', style: { ...S.banner, ...S.notice } }, String(notice)) : null,
-        h('div', { className: 'wg-card', style: S.card },
-          h('div', { className: 'wg-section', style: { ...S.section, margin: '0 0 2px' } }, tt('appearance')),
-          h('div', { className: 'wg-range' },
-            h('input', {
-              type: 'range', min: 0, max: 100, step: 1, value: opacity,
-              'aria-label': tt('appearance.opacity'),
-              onChange: function (event) {
-                const next = clampOpacity(event.target.value)
-                setOpacity(next)
-                applySurfaceOpacity(next)
-              },
-              onPointerUp: commitOpacity,
-              onKeyUp: commitOpacity,
-              onBlur: commitOpacity,
-            }),
+        // 2026-12-18：外观整块默认收起 —— 滑杆 + 预览 + 提示原本固定占 230px，
+        // 把插件清单压到面板最底部（用户：「界面长条布局不友好」）。
+        h('details', { className: 'wg-details' },
+          h('summary', null,
+            h('span', { className: 'wg-grow', style: S.grow }, tt('appearance')),
             h('span', { className: 'wg-range-val' }, String(opacity) + '%')),
-          h('div', { className: 'wg-hint', style: S.hint }, tt('appearance.opacity.hint'))),
-          h('div', { className: 'wg-preview' },
-            h('div', { className: 'wg-preview-copy' },
-              h('p', null, tt('appearance.preview.copy')),
-              h('p', null, tt('subtitle'))),
-            h('div', { className: 'wg-preview-chipwrap' },
-              h('div', { className: 'wg-chip', style: S.chip, title: tt('chip.title') },
-                h(PanelIcon, { size: 13 }),
-                h('span', { style: S.chipText }, previewWorkspace),
-                h('span', { style: S.chipMeta }, tt('skills') + ' 7 / ' + tt('plugins') + ' 23'),
-                h('span', { className: 'wg-pill wg-pill--on' }, tt('armed'))))),
-          h('div', { className: 'wg-preview-rows' },
-            [previewOfficial, previewCommunity].filter(Boolean).map(function (group) {
-              return h('div', { key: group.pkg, className: cardClass(group.kind), style: { ...S.card, padding: '5px 8px' } },
-                h('div', { className: 'wg-card-head', style: S.cardHead },
-                  h('div', { className: 'wg-grow', style: { ...S.grow, minWidth: 0 } },
-                    h('div', { className: 'wg-card-title', style: { fontSize: 12, fontFamily: C.mono } }, group.pkg),
-                    h('div', { className: 'wg-card-desc', style: { ...S.skillDesc, marginTop: 2 } }, group.description || srcLabel(group.kind))),
-                  h('span', { className: srcClass(group.kind) }, srcLabel(group.kind))))
-            })),
-          h('div', { className: 'wg-hint', style: { ...S.hint, marginTop: 6 } }, tt('appearance.preview.hint')),
-        h('div', { style: S.scroll },
-          h('div', { className: 'wg-section' }, tt('workspace') + ' (' + workspaces.length + ')'),
-          workspaces.length === 0
-            ? h('div', { className: 'wg-hint' }, tt('empty.workspaces'))
-            : h('div', { className: 'wg-wslist' }, workspaces.map(function (row) {
-                const active = row.workspaceId === selected
-                const title = row.title || row.workspaceId
-                return h('div', {
-                  key: row.workspaceId,
-                  className: 'wg-ws' + (active ? ' wg-ws--on' : ''),
-                  title: title + '\n' + (row.path || ''),
-                  onClick: function () { userPicked.current = true; setSelected(row.workspaceId) },
+          h('div', { className: 'wg-details-body' },
+            h('div', { className: 'wg-range' },
+              h('input', {
+                type: 'range', min: 0, max: 100, step: 1, value: opacity,
+                'aria-label': tt('appearance.opacity'),
+                onChange: function (event) {
+                  const next = clampOpacity(event.target.value)
+                  setOpacity(next)
+                  applySurfaceOpacity(next)
                 },
-                  h('div', { style: S.grow },
-                    h('div', { className: 'wg-name' }, title),
-                    h('div', { className: 'wg-mono' }, row.path)),
-                  row.armed ? h('span', { className: 'wg-pill wg-pill--on' }, tt('armed')) : null,
-                  h('span', { className: 'wg-pill' }, row.status || 'ok'))
+                onPointerUp: commitOpacity,
+                onKeyUp: commitOpacity,
+                onBlur: commitOpacity,
+              }),
+              h('span', { className: 'wg-range-val' }, String(opacity) + '%')),
+            h('div', { className: 'wg-preview' },
+              h('div', { className: 'wg-preview-copy' },
+                h('p', null, tt('appearance.preview.copy')),
+                h('p', null, tt('subtitle'))),
+              h('div', { className: 'wg-preview-chipwrap' },
+                h('div', { className: 'wg-chip', style: S.chip, title: tt('chip.title') },
+                  h(PanelIcon, { size: 13 }),
+                  h('span', { style: S.chipText }, previewWorkspace),
+                  h('span', { style: S.chipMeta }, tt('skills') + ' 7 / ' + tt('plugins') + ' 23'),
+                  h('span', { className: 'wg-pill wg-pill--on' }, tt('armed'))))),
+            h('div', { className: 'wg-preview-rows' },
+              [previewOfficial, previewCommunity].filter(Boolean).map(function (group) {
+                return h('div', { key: group.pkg, className: cardClass(group.kind), style: { ...S.card, padding: '5px 8px' } },
+                  h('div', { className: 'wg-card-head', style: S.cardHead },
+                    h('div', { className: 'wg-grow', style: { ...S.grow, minWidth: 0 } },
+                      h('div', { className: 'wg-card-title', style: { fontSize: 12, fontFamily: C.mono } }, group.pkg),
+                      h('div', { className: 'wg-card-desc', style: { ...S.skillDesc, marginTop: 2 } }, group.description || srcLabel(group.kind))),
+                    h('span', { className: srcClass(group.kind) }, srcLabel(group.kind))))
               })),
-          h('div', { className: 'wg-card', style: { ...S.card, marginTop: 10 } },
+            h('div', { className: 'wg-hint', style: { ...S.hint, marginTop: 6 } }, tt('appearance.preview.hint'))))),
+        h('div', { style: S.scroll },
+        h('div', { style: S.scroll },
+          // 2026-12-18：工作区从「每行一条两行文本」改成单行下拉 + 一行当前路径。
+          // 四个工作区 × 两行 ≈ 180px 的长条消失，清单整体上移。
+          h('div', { className: 'wg-wsbar' },
+            workspaces.length === 0
+              ? h('div', { className: 'wg-hint' }, tt('empty.workspaces'))
+              : h('select', {
+                  className: 'wg-wssel',
+                  'aria-label': tt('workspace'),
+                  value: selected,
+                  onChange: function (event) { userPicked.current = true; setSelected(event.target.value) },
+                },
+                  workspaces.map(function (row) {
+                    return h('option', { key: row.workspaceId, value: row.workspaceId },
+                      (row.title || row.workspaceId) + (row.armed ? ' · ' + tt('armed') : ''))
+                  })),
+            h('button', { className: 'wg-btn', style: S.btn, disabled: busy, onClick: function () { load() } }, tt('action.refresh'))),
+          selectedPath ? h('div', { className: 'wg-mono', style: { marginTop: 3 } }, selectedPath) : null,
+          h('div', { className: 'wg-ops', style: { marginTop: 8 } },
             h('div', { style: S.actions },
               h('button', { className: 'wg-btn wg-btn--primary', style: S.btnPrimary, disabled: busy, onClick: function () {
                   run(function () {
@@ -1544,7 +1564,7 @@ window.__ModuleLoader__.load({
               h('span', { className: 'wg-grow', style: S.grow }),
               h('button', { className: 'wg-btn', style: S.btn, disabled: busy, onClick: function () {
                   run(function () { return send(ROUTE + '/apply', 'POST') }, tt('notice.applied'))
-                } }, tt('action.refresh'))),
+                } }, tt('action.apply'))),
             h('div', { className: 'wg-hint', style: { ...S.hint, margin: '6px 0' } }, tt('hint.gating')),
             state && state.policyStale
               ? h('div', { className: 'wg-banner wg-banner--error', style: { ...S.banner, ...S.error } },

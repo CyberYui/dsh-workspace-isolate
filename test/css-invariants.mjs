@@ -22,9 +22,10 @@
  *   5. 方案 C 的三件套齐备，且没有退回方案 A/B 的旧写法
  *   6. 文字配对：标题/正文/次要三档都在
  *   7. 滑杆与浓度持久化：CSS 类、helper、提交函数都在
- *   8. 外观卡片里的实时预览：chip 压在示例正文上 + 真实的官方/社区卡片行
- *
- * 只读。退出码 0 = 通过。
+*   8. 外观卡片里的实时预览：chip 压在示例正文上 + 真实的官方/社区卡片行
+ *   9. 界面重排（2026-12-18）：外观收进 <details>、工作区改单行下拉、操作区不套卡片、预览 chip 可收缩
+*
+* 只读。退出码 0 = 通过。
  */
 
 import fs from "node:fs";
@@ -121,9 +122,20 @@ ok(!css.includes("body[data-we-glass-page] .wg-popover{") && !css.includes("body
 ok((css.match(/body\[data-we-glass-page\] \.wg-panel\{/g) || []).length === 1,
    "panel 的玻璃规则应为合并后的那一条");
 
+// 10. 界面重排：外观收起、工作区单行下拉、操作区不套卡片、预览 chip 可收缩
+//     背景：外观卡片固定占 230px 把插件清单压到最底部；四个工作区各两行占 180px；
+//     chip 绝对定位会盖住预览正文；操作区 .wg-card 套 .wg-card 出现双层边框。
+for (const sel of [".wg-details{", ".wg-details>summary{", ".wg-details-body{", ".wg-ops{", ".wg-wsbar{", ".wg-wssel{", ".wg-preview-chipwrap>.wg-chip{"]) {
+  ok(css.includes(sel), "缺少界面重排样式 " + sel);
+}
+ok(!css.includes(".wg-preview-chipwrap{position:absolute"), "预览 chip 又变回绝对定位了（会压住正文）");
+ok(src.includes("h('details', { className: 'wg-details' }"), "外观块未包进 <details>");
+ok(src.includes("className: 'wg-wssel'"), "工作区未使用单行下拉框");
+ok(!src.includes("className: 'wg-card', style: { ...S.card, marginTop: 10 }"), "操作区又套回卡片了");
+
 if (fails.length) {
   console.log("FAIL " + fails.length + " 项：");
   for (const f of fails) console.log("  - " + f);
   process.exit(1);
 }
-console.log("PASS 玻璃适配样式回归（9 组不变量） — " + path.basename(file));
+console.log("PASS 玻璃适配样式回归（10 组不变量） — " + path.basename(file));

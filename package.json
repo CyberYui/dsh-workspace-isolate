@@ -1,6 +1,6 @@
 {
   "name": "@cyberyui/dsh-workspace-isolate",
-  "version": "0.2.9",
+  "version": "0.2.10",
   "type": "module",
   "description": "Per-workspace plugin and skill inventory, with per-workspace plugin isolation.",
   "license": "MIT",
@@ -8,7 +8,7 @@
     "type": "git",
     "url": "git+https://github.com/CyberYui/dsh-workspace-isolate.git"
   },
-  "homepage": "https://github.com/CyberYui/dsh-workspace-isolate#readme",
+  "homepage": "https://www.dsh.so/zh/artifact/dsh-workspace-isolate-cyberyui/",
   "bugs": {
     "url": "https://github.com/CyberYui/dsh-workspace-isolate/issues"
   },
@@ -60,7 +60,7 @@
     }
   },
   "scripts": {
-    "test": "node .github/scripts/repo-hygiene.mjs verify && node test/host-regression.mjs && node test/css-invariants.mjs && node test/panel-search.mjs && node test/checks-update-retry.mjs && node test/workspace-id-guard.mjs",
-    "verify": "node .github/scripts/repo-hygiene.mjs verify && node test/host-regression.mjs && node test/css-invariants.mjs && node test/panel-search.mjs && node test/checks-update-retry.mjs && node test/workspace-id-guard.mjs"
+    "test": "node .github/scripts/repo-hygiene.mjs verify && node test/host-regression.mjs && node test/css-invariants.mjs && node test/panel-search.mjs && node test/checks-update-retry.mjs && node test/workspace-id-guard.mjs && node test/route-guard.mjs",
+    "verify": "node .github/scripts/repo-hygiene.mjs verify && node test/host-regression.mjs && node test/css-invariants.mjs && node test/panel-search.mjs && node test/checks-update-retry.mjs && node test/workspace-id-guard.mjs && node test/route-guard.mjs"
   }
 }
