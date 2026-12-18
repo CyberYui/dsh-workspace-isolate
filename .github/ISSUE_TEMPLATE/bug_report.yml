@@ -1,0 +1,56 @@
+---
+name: 报告 Bug
+description: 插件行为不对、报错、或某个工作区的开关没生效
+title: "[Bug] <一句话说清现象>"
+labels: ["status:needs-triage", "bug"]
+assignees: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        先搜一下 issue 列表，避免重复。要改行为 / 改默认值的提案请用「功能请求」模板。
+  - type: input
+    id: dsh-version
+    attributes:
+      label: DSH 版本（`dsh --version`）
+      placeholder: 0.3.0-rc.4
+    validations:
+      required: true
+  - type: input
+    id: plugin-version
+    attributes:
+      label: 插件版本
+      placeholder: 0.2.8
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: 系统
+      options: [Windows, macOS, Linux]
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 发生了什么
+      description: 你点了什么、期望什么、实际什么。有报错就把整段贴出来。
+      placeholder: |
+        1. 打开侧边栏面板
+        2. 勾掉 dsh-xxx 并点「保存并启用」
+        3. 期望：该工作区不再加载这个插件
+        4. 实际：仍然加载，面板上显示「已关闭（配置）」
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: 最小复现（可选）
+      description: 能稳定复现的步骤最有用。也可以贴 `~/.dsh/dsh-workspace-isolate/workspaces.json`（请先删掉绝对路径）。
+  - type: textarea
+    id: extra
+    attributes:
+      label: 其它信息（可选）
+      description: 相关插件、日志片段、截图。
+    validations:
+      required: false

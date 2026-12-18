@@ -3,6 +3,12 @@
 [![CI](https://github.com/CyberYui/dsh-workspace-isolate/actions/workflows/verify.yml/badge.svg)](https://github.com/CyberYui/dsh-workspace-isolate/actions/workflows/verify.yml)
 [![issue-claim-policy](https://github.com/CyberYui/dsh-workspace-isolate/actions/workflows/issue-claim-policy.yml/badge.svg)](https://github.com/CyberYui/dsh-workspace-isolate/actions/workflows/issue-claim-policy.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![npm](https://img.shields.io/npm/v/%40cyberyui%2Fdsh-workspace-isolate?label=npm)](https://www.npmjs.com/package/@cyberyui/dsh-workspace-isolate)
+[![DSH Compatibility](https://img.shields.io/static/v1?label=DSH&message=%3E%3D0.2.0-rc.1%20%3C%200.4.0-0&color=1f6feb)](https://github.com/CyberYui/dsh-workspace-isolate)
+[![Platform](https://img.shields.io/badge/platform-web-7c3aed)](https://github.com/CyberYui/dsh-workspace-isolate)
+[![dsh.so](https://cdn.dsh.so/badge/dsh-workspace-isolate-cyberyui.svg)](https://www.dsh.so/zh/artifact/dsh-workspace-isolate-cyberyui/)
+[![Install](https://cdn.dsh.so/badge/install/dsh-workspace-isolate-cyberyui@0.3.0-rc.2.svg)](https://www.dsh.so/zh/artifact/dsh-workspace-isolate-cyberyui/?ref=badge-install)
+[![Awesome DSH Plugin](https://awesome-dsh-plugin.com/badge.svg)](https://awesome-dsh-plugin.com)
 
 每个工作区一份独立的插件与技能开关：在这个工作区关掉的插件，只在这个工作区关掉。
 
@@ -57,7 +63,8 @@ dsh plugin add @cyberyui/dsh-workspace-isolate --profile desktop
 | 项 | 要求 |
 | --- | --- |
 | DSH | `>=0.2.0-rc.1 <0.4.0-0` |
-| 运行时依赖 | 无（只用 DSH 核心服务 `loader` / `workspaceRegistry` / `skills` / `connection`，可选 `agents`） |
+| 第三方依赖 | 无。只用一个**由宿主注入**的 peer 依赖 `@deepseek-ai/schemastery`（`import z from '@deepseek-ai/schemastery'` 建配置 schema）；它在 DSH 的 `node_modules` 里，不随本包安装 |
+| 宿主服务 | `loader` / `workspaceRegistry` / `skills` / `connection`，可选 `agents` |
 | 构建步骤 | 无，`index.js` / `client.js` 直接是产物 |
 
 `engines.dsh` 是**声明性**的：DSH 的安装器与加载器都不强制它（见
@@ -117,15 +124,17 @@ dataFile: ''             # 留空 = <home>/dsh-workspace-isolate/workspaces.json
 状态文件是普通 JSON，可以直接看、可以手改（改完在面板里刷新即可）：
 
 ```
-C:/Users/<you>/.dsh/dsh-workspace-isolate/workspaces.json
+<home>/.dsh/dsh-workspace-isolate/workspaces.json
 ```
+
+`<home>` 就是你的用户目录：Windows 是 `C:\Users\<you>`，macOS 是 `/Users/<you>`。
 
 里面除了各工作区的开关，还有一个 `surfaceOpacity`（0–100 的整数）。手写也行，
 但超出范围的值会在读取时被钳回 0–100，非数字则保留默认 85。
 
 ## 开发
 
-零运行时依赖，没有构建步骤。
+没有构建步骤。第三方依赖为零——唯一的 `@deepseek-ai/schemastery` 由宿主注入（见「宿主要求」），本地跑测试不需要 `npm install`。
 
 ```bash
 node --check index.js client.js                  # 语法
@@ -142,9 +151,11 @@ npm test                                         # 上面两个回归一起跑
 
 ### 改完之后
 
-插件装在三处：本仓库、`D:/DSH_Assets/DSH_Plugins/dsh-workspace-isolate`、profile 的
+插件装在三处：本仓库、`<DSH_Assets>/DSH_Plugins/dsh-workspace-isolate`、profile 的
 `node_modules/@cyberyui/dsh-workspace-isolate`。**只改本仓库**，另外两份由维护者用
-`D:/DeepSeekWorkspace/scripts/preflight.mjs` 比对 sha1 后同步。
+`<DeepSeekWorkspace>/scripts/preflight.mjs` 比对 sha1 后同步。
+
+两处尖括号里的路径是维护者自己机器上的布局，不是插件的一部分；外部贡献者只需要本仓库。
 
 ## CI
 
@@ -178,6 +189,19 @@ npm 将在 **2027 年 1 月**移除「bypass-2FA 令牌直接发布新版本」�
 先读 [CONTRIBUTING.md](CONTRIBUTING.md)。要点：改行为先提 issue；外部贡献者走
 `/assign` → `status:accepted` + `/approve @you` → 再开带 `Fixes #123` 的 PR。
 `issue-claim-policy` 检查会拒绝「先开 PR 后补批准」，不合规会被自动关闭。
+
+## 联系与反馈
+
+| 你想做什么 | 去哪里 |
+| --- | --- |
+| 报告 bug / 提需求 | [GitHub Issues](https://github.com/CyberYui/dsh-workspace-isolate/issues/new/choose)（先搜一下有没有人提过） |
+| 报告安全问题 | **不要**开公开 issue，按 [SECURITY.md](SECURITY.md) 里的方式私下报告 |
+| 用法问题、想讨论设计 | 同样开 issue，标签用 `status:needs-triage` |
+| 看插件详情与版本 | [npm 包页](https://www.npmjs.com/package/@cyberyui/dsh-workspace-isolate) · [dsh.so 制品页](https://www.dsh.so/zh/artifact/dsh-workspace-isolate-cyberyui/) |
+| 维护者 | [CyberYui](https://github.com/CyberYui)（GitHub 上 @ 我就行，不用找邮箱） |
+
+提 issue 时如果方便，附上这三样能省一轮往返：**DSH 版本**（`dsh --version`）、**插件版本**
+（`npm ls -g @cyberyui/dsh-workspace-isolate` 或插件管理页）、**复现步骤**（点哪几个按钮）。
 
 ## 许可
 

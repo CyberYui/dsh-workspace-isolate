@@ -1,5 +1,5 @@
 # 上游 e lysia395/dsh-wallpaper-engine 的 verify.yml 是「变更分类 → 受影响分支 → 结果汇总」，
-# 这里保留同一形状。插件运行时零依赖、无 package-lock，所以不需要 npm install。
+# 这里保留同一形状。插件无第三方依赖、无 package-lock（唯一的 @deepseek-ai/schemastery 由宿主注入），所以不需要 npm install。
 name: verify
 
 on:

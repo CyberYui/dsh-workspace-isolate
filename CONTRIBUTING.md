@@ -40,7 +40,7 @@
 
 ## 开发
 
-没有构建步骤，没有运行时依赖，没有 lockfile。
+没有构建步骤，没有第三方依赖，没有 lockfile。唯一的 `@deepseek-ai/schemastery` 由宿主注入（`peerDependencies` 里标了 `optional`），本地跑测试不需要 `npm install`。
 
 ```bash
 node --check index.js client.js     # 语法
@@ -53,8 +53,8 @@ node test/css-invariants.mjs        # 玻璃适配样式 9 组不变量
 
 ### 改完之后必须自查
 
-- **不要动已安装副本。** 插件装在三处（仓库、`D:/DSH_Assets/DSH_Plugins/`、profile 的
-  `node_modules`）。只改仓库，同步由维护者用 `preflight.mjs` 做，它会比对三份 sha1。
+- **不要动已安装副本。** 插件装在三处（仓库、维护者的 `<DSH_Assets>/DSH_Plugins/`、profile 的
+  `node_modules`）。只改仓库，同步由维护者用 `<DeepSeekWorkspace>/scripts/preflight.mjs` 做，它会比对三份 sha1。
 - **不要为了绕过门禁而删测试。** `repo-hygiene.mjs verify` 会检查 B1–B9 的回归标记还在；
   `host-regression.mjs` 会真的跑行为。两边都过才算过。
 - **不要提交任何真实密钥、token、本机绝对路径。** 仓库里没有 `.env`，也不该有。

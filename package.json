@@ -1,6 +1,6 @@
 {
   "name": "@cyberyui/dsh-workspace-isolate",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "type": "module",
   "description": "Per-workspace plugin and skill inventory, with per-workspace plugin isolation.",
   "license": "MIT",
@@ -22,6 +22,14 @@
   ],
   "engines": {
     "dsh": ">=0.2.0-rc.1 <0.4.0-0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/schemastery": ">=3.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/schemastery": {
+      "optional": true
+    }
   },
   "exports": {
     ".": "./index.js",
