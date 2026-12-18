@@ -3,7 +3,14 @@
 本文件记录每个发布版本的**用户可见**变更。格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0.0/)，
 版本号遵循 [语义化版本 2.0](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased]
+## [0.2.11] - 2026-12-18
+
+### 修复
+
+- 修掉 0.2.10 里清单区被嵌进两层滚动容器的问题（面板里重复了一行 `h('div', { style: S.scroll })`，
+  以及随之多出的一个右括号）。0.2.10 装上看不出异常，但滚动条与高度计算都发生在错误的那一层。
+
+## [0.2.10] - 2026-12-18
 
 ### 安全
 
@@ -67,7 +74,10 @@
 
 首个公开版本：按工作区的插件 / 技能门控、侧边栏面板、会话 chip 浮层。
 
-[Unreleased]: https://github.com/CyberYui/dsh-workspace-isolate/compare/v0.2.8...HEAD
+[Unreleased]: https://github.com/CyberYui/dsh-workspace-isolate/compare/v0.2.11...HEAD
+[0.2.11]: https://github.com/CyberYui/dsh-workspace-isolate/compare/v0.2.10...v0.2.11
+[0.2.10]: https://github.com/CyberYui/dsh-workspace-isolate/compare/v0.2.9...v0.2.10
+[0.2.9]: https://github.com/CyberYui/dsh-workspace-isolate/compare/v0.2.8...v0.2.9
 [0.2.8]: https://github.com/CyberYui/dsh-workspace-isolate/compare/v0.2.6...v0.2.8
 [0.2.6]: https://github.com/CyberYui/dsh-workspace-isolate/compare/v0.2.0...v0.2.6
 [0.2.0]: https://github.com/CyberYui/dsh-workspace-isolate/releases/tag/v0.2.0

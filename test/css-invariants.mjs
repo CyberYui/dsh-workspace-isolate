@@ -132,10 +132,14 @@ ok(!css.includes(".wg-preview-chipwrap{position:absolute"), "预览 chip 又变�
 ok(src.includes("h('details', { className: 'wg-details' }"), "外观块未包进 <details>");
 ok(src.includes("className: 'wg-wssel'"), "工作区未使用单行下拉框");
 ok(!src.includes("className: 'wg-card', style: { ...S.card, marginTop: 10 }"), "操作区又套回卡片了");
+// 11. 面板里只允许有一个滚动容器：0.2.10 曾重复一行 h('div', { style: S.scroll },，
+//     清单被嵌进两层 overflow:auto，高度与滚动条都算在了错误的那一层。
+const nestedScroll = "h('div', { style: S.scroll },\n        h('div', { style: S.scroll },";
+ok(!src.includes(nestedScroll), "面板里又出现连续两层 S.scroll 容器");
 
 if (fails.length) {
   console.log("FAIL " + fails.length + " 项：");
   for (const f of fails) console.log("  - " + f);
   process.exit(1);
 }
-console.log("PASS 玻璃适配样式回归（10 组不变量） — " + path.basename(file));
+console.log("PASS 玻璃适配样式回归（11 组不变量） — " + path.basename(file));

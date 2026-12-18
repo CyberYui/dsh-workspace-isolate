@@ -1521,7 +1521,6 @@ window.__ModuleLoader__.load({
               })),
             h('div', { className: 'wg-hint', style: { ...S.hint, marginTop: 6 } }, tt('appearance.preview.hint'))))),
         h('div', { style: S.scroll },
-        h('div', { style: S.scroll },
           // 2026-12-18：工作区从「每行一条两行文本」改成单行下拉 + 一行当前路径。
           // 四个工作区 × 两行 ≈ 180px 的长条消失，清单整体上移。
           h('div', { className: 'wg-wsbar' },
@@ -1580,7 +1579,7 @@ window.__ModuleLoader__.load({
               skills: skills,
               explorerPath: selectedPath,
               onSetDisabled: setDisabled,
-            }))))
+            })))
     }
 
     /**
