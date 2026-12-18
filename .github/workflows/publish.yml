@@ -16,12 +16,19 @@ permissions:
   contents: read
   id-token: write
 
+# 同一分支上只保留一次发布尝试：重推标签时后一次会等前一次结束，而不是并发互相覆盖。
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      # 钉到具体提交，而不是浮动的标签：actions/checkout v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # actions/setup-node v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org/'
