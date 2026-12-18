@@ -46,7 +46,7 @@
 node --check index.js client.js     # 语法
 node .github/scripts/repo-hygiene.mjs verify   # 结构 + 回归标记 + workflow 表达式门禁
 node test/host-regression.mjs       # 行为回归（B1–B11）
-node test/css-invariants.mjs        # 玻璃适配样式 8 组不变量
+node test/css-invariants.mjs        # 玻璃适配样式 9 组不变量
 ```
 
 `npm test` / `npm run verify` 是 `node test/host-regression.mjs && node test/css-invariants.mjs` 的别名。

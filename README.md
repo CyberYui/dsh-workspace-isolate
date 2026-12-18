@@ -56,7 +56,7 @@ dsh plugin add @cyberyui/dsh-workspace-isolate --profile desktop
 
 | 项 | 要求 |
 | --- | --- |
-| DSH | `>=0.2.0-rc.1 <0.3.0-0` |
+| DSH | `>=0.2.0-rc.1 <0.4.0-0` |
 | 运行时依赖 | 无（只用 DSH 核心服务 `loader` / `workspaceRegistry` / `skills` / `connection`，可选 `agents`） |
 | 构建步骤 | 无，`index.js` / `client.js` 直接是产物 |
 
@@ -131,7 +131,7 @@ C:/Users/<you>/.dsh/dsh-workspace-isolate/workspaces.json
 node --check index.js client.js                  # 语法
 node .github/scripts/repo-hygiene.mjs verify    # 结构 + 回归标记门禁
 node test/host-regression.mjs                    # 行为回归（B1–B11）
-node test/css-invariants.mjs                     # 玻璃适配样式回归（8 组不变量）
+node test/css-invariants.mjs                     # 玻璃适配样式回归（9 组不变量）
 npm test                                         # 上面两个回归一起跑
 ```
 
