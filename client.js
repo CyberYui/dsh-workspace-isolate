@@ -53,20 +53,23 @@ window.__ModuleLoader__.load({
       // --we-readability-floor × --we-glass-alpha 决定，本机实测只有 24% 不透明，
       // 用户报「chip 上的字在文字背景上看不清」。C 把不透明度收回到本插件手里，
       // 同时仍然跟随用户的玻璃色与玻璃开关，因此视觉上依然和设置窗/侧栏同源。
+      // 2026-12-18 重写：旧配方整段挂在 body[data-we-glass-page] 上，那是
+      // wallpaper 插件打的属性。插件已卸载（wallpaper engine 本身也被删，
+      // 实测是崩溃源），这条选择器再也不会命中 —— 于是滑杆怎么拉都没反应。
+      // 现在只用宿主自己的层色令牌，玻璃效果由本插件自己实现。
       '.wg-chip{',
-      '  --wg-base:var(--we-panel-color,var(--dsw-alias-bg-layer-2,#f6f8fa));',
-      '  --wg-tint:var(--we-surface-tint-light,#ffffff);',
-      '  --wg-border:var(--dsw-alias-border-l2,rgba(128,128,128,.34));',
-      '  --wg-bg:var(--wg-base);',
+      '  --wg-base:var(--dsw-alias-bg-layer-2,#f6f8fa);',
+      // 0% 也不是全透明：留 15% 底色，否则压在高对比的对话内容上文字看不清。
+      // 这是原设计 --we-readability-floor 的本意，只是不再依赖那个插件。
+      '  --wg-alpha:calc(0.15 + var(--wg-surface-opacity,0.85) * 0.85);',
+      '  --wg-bg:color-mix(in srgb,var(--wg-base) calc(var(--wg-alpha) * 100%),transparent);',
       '  background:var(--wg-bg);',
       '  border:1px solid var(--wg-border);',
       '  color:var(--dsw-alias-label-primary,#1b1b1c);',
-      '}',
-      'body[data-we-glass-page] .wg-chip{',
-      '  --wg-bg:color-mix(in srgb,var(--wg-tint) calc(var(--wg-surface-opacity,0.85)*0.3*100%),color-mix(in srgb,var(--wg-base) calc(var(--wg-surface-opacity,0.85)*100%),transparent));',
-      '}',
-      'body[data-ds-dark-theme][data-we-glass-page] .wg-chip{',
-      '  --wg-tint:var(--we-surface-tint-dark,#0d1524);',
+      // 磨砂强度与浓度反比：越透越糊，100% 时 0px。写成 0px 而不是删规则，
+      // 是为了避免滑到头时合成层突然消失造成的跳变。
+      '  -webkit-backdrop-filter:blur(calc((1 - var(--wg-surface-opacity, 0.85)) * 22px)) saturate(125%);',
+      '  backdrop-filter:blur(calc((1 - var(--wg-surface-opacity, 0.85)) * 22px)) saturate(125%);',
       '}',
       // popover 的表面配方（方案 C）已并入下方 PANEL_CSS 的 .wg-popover,.wg-panel 规则，
       // 同一套颜色科学只写一遍；CHIP_CSS 与 PANEL_CSS 都在 apply 时无条件注入。
@@ -110,24 +113,22 @@ window.__ModuleLoader__.load({
       // popover 与 panel 共用同一套表面配方（方案 C）：同一条选择器列表只写一遍，
       // 长 color-mix 配方不再抄两份，改一处不会漏另一处。
       // popover 的表面规则也放在这里，因为 CHIP_CSS 与 PANEL_CSS 都在 apply 时无条件注入。
+      // 面板在侧栏里，背后是宿主自己的不透明底色，模糊一块纯色没有意义，
+      // 还白付合成开销 —— 所以 backdrop-filter 只给浮层（portal 到 body，
+      // 背后是对话内容，那里才有真正的磨砂）。
       '.wg-popover,.wg-panel{',
-      '  --wg-base:var(--we-panel-color,var(--dsw-alias-bg-layer-1,#f9fafb));',
-      '  --wg-tint:var(--we-surface-tint-light,#ffffff);',
-      '  --wg-bg:var(--wg-base);',
-      '  --wg-bg-raised:var(--we-panel-color,var(--dsw-alias-bg-layer-1,#ffffff));',
+      '  --wg-base:var(--dsw-alias-bg-layer-1,#f9fafb);',
+      '  --wg-base-raised:var(--dsw-alias-bg-layer-3,#ffffff);',
+      '  --wg-border:var(--dsw-alias-border-l2,rgba(128,128,128,.34));',
+      '  --wg-alpha:calc(0.22 + var(--wg-surface-opacity,.85) * .78);',
+      '  --wg-alpha-raised:calc(0.30 + var(--wg-surface-opacity,.85) * .70);',
+      '  --wg-bg:color-mix(in srgb,var(--wg-base) calc(var(--wg-alpha) * 100%),transparent);',
+      '  --wg-bg-raised:color-mix(in srgb,var(--wg-base-raised) calc(var(--wg-alpha-raised) * 100%),transparent);',
       '  background:var(--wg-bg);',
       '  border:1px solid var(--wg-border);',
       '}',
-      '.wg-popover{--wg-border:var(--dsw-alias-border-l2,rgba(128,128,128,.34))}',
+      '.wg-popover{--wg-border:var(--dsw-alias-border-l2,rgba(30,30,30,.16));-webkit-backdrop-filter:blur(calc((1 - var(--wg-surface-opacity, 0.85)) * 18px)) saturate(130%);backdrop-filter:blur(calc((1 - var(--wg-surface-opacity, 0.85)) * 18px)) saturate(130%)}',
       '.wg-panel{--wg-border:var(--dsw-alias-border-l2,rgba(128,128,128,.26));border-radius:10px}',
-      'body[data-we-glass-page] .wg-popover,body[data-we-glass-page] .wg-panel{',
-      '  --wg-bg:color-mix(in srgb,var(--wg-tint) calc(var(--wg-surface-opacity,0.85)*0.3*100%),color-mix(in srgb,var(--wg-base) calc(var(--wg-surface-opacity,0.85)*100%),transparent));',
-      '  --wg-bg-raised:color-mix(in srgb,var(--wg-tint) calc(var(--wg-surface-opacity,0.85)*0.38*100%),color-mix(in srgb,var(--we-panel-color,var(--dsw-alias-bg-layer-1,#ffffff)) calc(var(--wg-surface-opacity,0.85)*100%),transparent));',
-      '}',
-      'body[data-ds-dark-theme][data-we-glass-page] .wg-popover,body[data-ds-dark-theme][data-we-glass-page] .wg-panel{',
-      '  --wg-tint:var(--we-surface-tint-dark,#0d1524);',
-      '  --wg-bg-raised:color-mix(in srgb,var(--wg-tint) calc(var(--wg-surface-opacity,0.85)*0.38*100%),color-mix(in srgb,var(--we-panel-color,#2c2c2e) calc(var(--wg-surface-opacity,0.85)*100%),transparent));',
-      '}',
       '.wg-wslist{display:flex;flex-direction:column;gap:4px}',
       '.wg-ws{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:8px;border:1px solid transparent;background:transparent;cursor:pointer}',
       '.wg-ws:hover{background:color-mix(in srgb,var(--wg-bg) 76%,var(--dsw-alias-label-tertiary,#8b9097))}',
@@ -230,6 +231,18 @@ window.__ModuleLoader__.load({
     const applySurfaceOpacity = (value) => {
       if (typeof document === 'undefined') return
       document.documentElement.style.setProperty('--wg-surface-opacity', String(clampOpacity(value) / 100))
+    }
+    // 拖杆时只写 CSS 变量 + 标签文本，不碰 React state。
+    // 面板里挂着 20+ 张卡片，setState 一次就是整棵树 reconciliation；
+    // 一次拖动会连发几十个 input 事件 —— 这是「拉滑杆掉帧」的主因。
+    // 标签统一用 data-wg-op 标记，侧栏面板与 chip 浮层两处一起更新。
+    const paintOpacity = (value) => {
+      const n = clampOpacity(value)
+      applySurfaceOpacity(n)
+      if (typeof document === 'undefined') return n
+      const nodes = document.querySelectorAll('[data-wg-op]')
+      for (let i = 0; i < nodes.length; i += 1) nodes[i].textContent = String(n) + '%'
+      return n
     }
     // React throws #31 ("Objects are not valid as a React child") when a plain
     // object reaches the child list. Every field below comes from host JSON, so
@@ -1373,11 +1386,18 @@ window.__ModuleLoader__.load({
 
       useEffect(function () { load() }, [load])
       useEffect(function () { applySurfaceOpacity(opacity) }, [opacity])
-      // 拖杆：onChange 只改本地与 CSS（实时预览），松手/回车/失焦才落盘。
+      // 拖杆：onChange 只写 CSS 变量与标签文本（不 setState），松手/回车/失焦才落盘。
+      const opacityRef = useRef(opacity)
+      useEffect(function () { opacityRef.current = opacity }, [opacity])
+      const onOpacityInput = function (event) {
+        opacityRef.current = paintOpacity(event.target.value)
+      }
       const commitOpacity = useCallback(function () {
-        send(ROUTE + '/appearance', 'PUT', { surfaceOpacity: opacity })
+        const next = opacityRef.current
+        setOpacity(next)
+        send(ROUTE + '/appearance', 'PUT', { surfaceOpacity: next })
           .catch(function (err) { setError(describeError(err, tt)) })
-      }, [opacity, tt])
+      }, [tt])
 
       // The workspace the shell is showing right now. uiWorkspace.selection is
       // the host's persisted current-session store and workspaces.list maps
@@ -1484,22 +1504,18 @@ window.__ModuleLoader__.load({
         h('details', { className: 'wg-details' },
           h('summary', null,
             h('span', { className: 'wg-grow', style: S.grow }, tt('appearance')),
-            h('span', { className: 'wg-range-val' }, String(opacity) + '%')),
+            h('span', { className: 'wg-range-val', 'data-wg-op': '1' }, String(opacity) + '%')),
           h('div', { className: 'wg-details-body' },
             h('div', { className: 'wg-range' },
               h('input', {
                 type: 'range', min: 0, max: 100, step: 1, value: opacity,
                 'aria-label': tt('appearance.opacity'),
-                onChange: function (event) {
-                  const next = clampOpacity(event.target.value)
-                  setOpacity(next)
-                  applySurfaceOpacity(next)
-                },
+                onChange: onOpacityInput,
                 onPointerUp: commitOpacity,
                 onKeyUp: commitOpacity,
                 onBlur: commitOpacity,
               }),
-              h('span', { className: 'wg-range-val' }, String(opacity) + '%')),
+              h('span', { className: 'wg-range-val', 'data-wg-op': '1' }, String(opacity) + '%')),
             h('div', { className: 'wg-preview' },
               h('div', { className: 'wg-preview-copy' },
                 h('p', null, tt('appearance.preview.copy')),
@@ -1631,11 +1647,19 @@ window.__ModuleLoader__.load({
 
       useEffect(function () { load() }, [load])
       useEffect(function () { applySurfaceOpacity(opacity) }, [opacity])
-      // 与侧栏面板同一套语义：拖杆只改本地与 CSS，松手/回车/失焦才落盘。
+      // 与侧栏面板同一套语义：onChange 只写 CSS 变量与标签文本（不 setState），
+      // 松手/回车/失焦才落盘。
+      const opacityRef = useRef(opacity)
+      useEffect(function () { opacityRef.current = opacity }, [opacity])
+      const onOpacityInput = function (event) {
+        opacityRef.current = paintOpacity(event.target.value)
+      }
       const commitOpacity = useCallback(function () {
-        send(ROUTE + '/appearance', 'PUT', { surfaceOpacity: opacity })
+        const next = opacityRef.current
+        setOpacity(next)
+        send(ROUTE + '/appearance', 'PUT', { surfaceOpacity: next })
           .catch(function (err) { setError(describeError(err, tt)) })
-      }, [opacity, tt])
+      }, [tt])
 
       // Adopt the saved policy when the workspace changes. Deliberately NOT
       // keyed on `state`: the 10s poll and the post-save reload both replace
@@ -1657,9 +1681,17 @@ window.__ModuleLoader__.load({
         return function () { alive = false }
       }, [workspaceId])
 
+      // 后台标签页不轮询：Electron 里隐藏窗口的定时器照样跑，而每次 load()
+      // 都会 setState 整棵树。回到前台立刻补一次，避免看到过期数据。
       useEffect(function () {
-        const timer = setInterval(load, 10000)
-        return function () { clearInterval(timer) }
+        function tick() { if (!document.hidden) load() }
+        function onVisible() { if (!document.hidden) load() }
+        const timer = setInterval(tick, 10000)
+        document.addEventListener('visibilitychange', onVisible)
+        return function () {
+          clearInterval(timer)
+          document.removeEventListener('visibilitychange', onVisible)
+        }
       }, [load])
 
       const autoFollow = Boolean(state && state.autoFollow)
@@ -1693,7 +1725,12 @@ window.__ModuleLoader__.load({
         }
         const anchor = anchorRef.current
         if (!anchor) return
-        function place() {
+        // 浮层里挂着整份插件清单。原先每个 scroll 事件都 setPos 一次，
+        // 于是滚动对话 = 每帧重渲染 20+ 张卡片 —— 这是最明显的一处掉帧。
+        // 现在用 rAF 合并，且位置没变就不 setState。
+        let frame = 0
+        let last = ''
+        function measure() {
           const rect = anchor.getBoundingClientRect()
           const width = Math.min(360, window.innerWidth - 16)
           const minLeft = 8
@@ -1701,12 +1738,21 @@ window.__ModuleLoader__.load({
           let left = rect.right - width
           if (left < minLeft) left = minLeft
           if (left > maxLeft) left = maxLeft
-          setPos({ left: left, top: rect.bottom + 8, width: width })
+          const next = { left: left, top: rect.bottom + 8, width: width }
+          const key = next.left + ':' + next.top + ':' + next.width
+          if (key === last) return
+          last = key
+          setPos(next)
         }
-        place()
+        function place() {
+          if (frame !== 0) return
+          frame = window.requestAnimationFrame(function () { frame = 0; measure() })
+        }
+        measure()
         window.addEventListener('resize', place)
         window.addEventListener('scroll', place, true)
         return function () {
+          if (frame !== 0) window.cancelAnimationFrame(frame)
           window.removeEventListener('resize', place)
           window.removeEventListener('scroll', place, true)
         }
@@ -1820,22 +1866,18 @@ window.__ModuleLoader__.load({
       h('details', { className: 'wg-details' },
         h('summary', null,
           h('span', { className: 'wg-grow', style: S.grow }, tt('appearance')),
-          h('span', { className: 'wg-range-val' }, String(opacity) + '%')),
+          h('span', { className: 'wg-range-val', 'data-wg-op': '1' }, String(opacity) + '%')),
         h('div', { className: 'wg-details-body' },
           h('div', { className: 'wg-range' },
             h('input', {
               type: 'range', min: 0, max: 100, step: 1, value: opacity,
               'aria-label': tt('appearance.opacity'),
-              onChange: function (event) {
-                const next = clampOpacity(event.target.value)
-                setOpacity(next)
-                applySurfaceOpacity(next)
-              },
+              onChange: onOpacityInput,
               onPointerUp: commitOpacity,
               onKeyUp: commitOpacity,
               onBlur: commitOpacity,
             }),
-            h('span', { className: 'wg-range-val' }, String(opacity) + '%')),
+            h('span', { className: 'wg-range-val', 'data-wg-op': '1' }, String(opacity) + '%')),
           h('div', { className: 'wg-hint', style: { ...S.hint, marginTop: 6 } }, tt('appearance.opacity.hint')))),
       state
         ? h(GateBody, {

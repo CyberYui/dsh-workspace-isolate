@@ -73,23 +73,33 @@ const colorDecls = [...css.matchAll(/(?:^|[;{])\s*color:([^;}]+)/g)].map((m) => 
 const hardInk = colorDecls.filter((d) => d.includes("--dsw-static-neutral-bluish-") && !STATUS.test(d));
 ok(hardInk.length === 0, "仍有写死 neutral-bluish 的文字色: " + JSON.stringify(hardInk));
 
-// 4. 玻璃两个变体
-// popover 与 panel 的表面配方合并成逗号选择器列表，所以选择器后面可能是 "," 也可能是 "{"
-const selRe = (sel) => new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\s*([,{])");
-for (const sel of ["body[data-we-glass-page] .wg-panel", "body[data-ds-dark-theme][data-we-glass-page] .wg-panel",
-                   "body[data-we-glass-page] .wg-chip", "body[data-ds-dark-theme][data-we-glass-page] .wg-chip",
-                   "body[data-we-glass-page] .wg-popover", "body[data-ds-dark-theme][data-we-glass-page] .wg-popover"]) {
-  ok(selRe(sel).test(css), "缺少玻璃变体 " + sel);
-}
+// 4. 自包含：玻璃由本插件自己实现，不再依赖 wallpaper 插件
+//    2026-12-18：wallpaper 插件已卸载、wallpaper engine 也被删（实测是崩溃源），
+//    它打在 body 上的 data-we-glass-page 再也不会出现，--we-* 令牌同样消失。
+//    旧配方整段挂在那个属性上，于是滑杆怎么拉都没反应。这里守住「不再回流」。
+const cssNoComments = css.replace(/\/\*[\s\S]*?\*\//g, "");
+ok(!cssNoComments.includes("data-we-glass-page"),
+   "又依赖 wallpaper 的 body[data-we-glass-page] 了（插件已卸载，这条永远不会命中 → 滑杆失效）");
+ok(!/--we-/.test(cssNoComments), "又引用了 wallpaper 的 --we-* 令牌（插件已卸载，令牌不存在）");
+ok(/\.wg-chip\{[^}]*backdrop-filter/.test(cssNoComments), "chip 缺少磨砂（backdrop-filter）");
+ok(/\.wg-popover\{[^}]*backdrop-filter/.test(cssNoComments), "popover 缺少磨砂（backdrop-filter）");
+ok(!/\.wg-panel\{[^}]*backdrop-filter/.test(cssNoComments),
+   "侧栏 panel 不该加 backdrop-filter（背后是宿主不透明纯色，模糊无意义且费合成）");
 
-// 5. 方案 C：基色 --we-panel-color + 釉色 --we-surface-tint-* + 本插件浓度 --wg-surface-opacity
+// 5. 浓度公式（自包含）：宿主层色令牌做基色 + 本插件浓度 --wg-surface-opacity
 ok(!css.includes("--wg-wash"), "旧方案②的 --wg-wash 又回来了（应改用 --wg-surface-opacity）");
 ok(!css.includes("--we-readability-floor"), "方案 A 的 --we-readability-floor 又回来了（实测 24% 不透明，用户报字看不清）");
-ok(!css.includes("(1 - var(--wg-surface-opacity"), "旧端点写法又回来了：0% 会变成釉色实底、两端都不透明");
-ok(css.includes("var(--we-panel-color") && css.includes("var(--we-surface-tint-light") && css.includes("var(--we-surface-tint-dark"),
-   "玻璃变体缺少基色 --we-panel-color 或釉色 --we-surface-tint-light/dark");
-const opacityRefs = (css.match(/var\(--wg-surface-opacity,0\.85\)/g) || []).length;
-ok(opacityRefs >= 4, "浓度令牌 --wg-surface-opacity 出现次数过少（chip/panel/popover 与 raised 变体都要用），实际 " + opacityRefs);
+// 0% 也不是全透明：chip 留 15%、面板留 22% 底色，否则压在高对比的对话内容上文字看不清。
+ok(/--wg-alpha:calc\(0\.15 \+ var\(--wg-surface-opacity/.test(cssNoComments),
+   "chip 缺少 0.15 的可读性地板（0% 会变全透明，文字看不清）");
+ok(/--wg-alpha:calc\(0\.22 \+ var\(--wg-surface-opacity/.test(cssNoComments),
+   "面板缺少 0.22 的可读性地板（0% 会变全透明，文字看不清）");
+ok(/--wg-alpha-raised:calc\(0\.30 \+ var\(--wg-surface-opacity/.test(cssNoComments),
+   "raised 表面缺少 0.30 的可读性地板");
+ok(cssNoComments.includes("color-mix(in srgb") && cssNoComments.includes(",transparent)"),
+   "表面没有用 color-mix 混透明（浓度必须真的作用到 background 上）");
+const opacityRefs = (cssNoComments.match(/var\(--wg-surface-opacity/g) || []).length;
+ok(opacityRefs >= 6, "浓度令牌 --wg-surface-opacity 出现次数过少（chip 的 alpha/磨砂 + 面板的 alpha/raised/popover 磨砂都要用），实际 " + opacityRefs);
 
 // 6. 文字配对：标题/正文/次要三档都在
 for (const tok of ["--dsw-alias-label-primary", "--dsw-alias-label-secondary", "--dsw-alias-label-tertiary"]) {
@@ -111,16 +121,15 @@ ok(src.includes("tt('appearance.preview.copy')") && src.includes("tt('appearance
 ok(src.includes("const previewGroups") && src.includes("const previewOfficial") && src.includes("const previewCommunity"),
    "缺少预览数据（previewGroups / previewOfficial / previewCommunity）");
 ok(src.includes("className: 'wg-chip', style: S.chip"), "预览里的 chip 未复用真实 chip 的 className/style");
-// 9. popover 与 panel 的表面配方只写一遍：玻璃基色配方全仓只应出现在 chip 与
-//    「popover,panel」合并规则两处；popover 与 panel 必须共用同一条选择器列表。
-const glassBgRefs = css.split("--wg-surface-opacity,0.85)*0.3*100%").length - 1;
-ok(glassBgRefs === 2, "玻璃基色配方应只出现在 chip 与 popover/panel 合并规则里，实际 " + glassBgRefs + " 份");
-ok(css.includes("body[data-we-glass-page] .wg-popover,body[data-we-glass-page] .wg-panel{"),
-   "popover/panel 玻璃规则未合并成一条选择器列表");
-ok(!css.includes("body[data-we-glass-page] .wg-popover{") && !css.includes("body[data-ds-dark-theme][data-we-glass-page] .wg-popover{"),
-   "popover 又单独写了一份玻璃规则（应合并进逗号选择器列表）");
-ok((css.match(/body\[data-we-glass-page\] \.wg-panel\{/g) || []).length === 1,
-   "panel 的玻璃规则应为合并后的那一条");
+// 9. 表面配方各写一遍：chip 一份、popover+panel 合并一份（改一处不会漏另一处）
+ok((cssNoComments.match(/--wg-alpha:calc\(0\.15/g) || []).length === 1, "chip 的浓度配方应只有一份");
+ok((cssNoComments.match(/\.wg-preview-chipwrap>\.wg-chip\{/g) || []).length === 1,
+   "预览里的 chip 只应有一条布局规则（不能再复制一份表面配方）");
+ok(cssNoComments.includes(".wg-popover,.wg-panel{"), "popover/panel 表面规则未合并成一条选择器列表");
+ok((cssNoComments.match(/--wg-bg:color-mix/g) || []).length === 2,
+   "--wg-bg 应在 chip 与 popover/panel 各声明一次，实际 " + (cssNoComments.match(/--wg-bg:color-mix/g) || []).length + " 份");
+ok(!/\.wg-popover\{[^}]*--wg-bg:/.test(cssNoComments),
+   "popover 又单独写了一份表面配方（应合并进逗号选择器列表）");
 
 // 10. 界面重排：外观收起、工作区单行下拉、操作区不套卡片、预览 chip 可收缩
 //     背景：外观卡片固定占 230px 把插件清单压到最底部；四个工作区各两行占 180px；
