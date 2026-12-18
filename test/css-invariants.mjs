@@ -136,6 +136,10 @@ ok(!src.includes("className: 'wg-card', style: { ...S.card, marginTop: 10 }"), "
 //     清单被嵌进两层 overflow:auto，高度与滚动条都算在了错误的那一层。
 const nestedScroll = "h('div', { style: S.scroll },\n        h('div', { style: S.scroll },";
 ok(!src.includes(nestedScroll), "面板里又出现连续两层 S.scroll 容器");
+// 外观滑杆有两个宿主：侧栏完整面板 + 会话头部的 chip 浮层。只加一处就会出现
+// 「用户天天用的浮层里找不到外观」（2026-12-18 实际发生过）。
+const detailsHosts = src.split('className: \'wg-details\'').length - 1;
+ok(detailsHosts === 2, "外观折叠块应同时出现在面板与 chip 浮层，实际 " + detailsHosts + " 处");
 
 if (fails.length) {
   console.log("FAIL " + fails.length + " 项：");

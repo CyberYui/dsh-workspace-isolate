@@ -1595,6 +1595,7 @@ window.__ModuleLoader__.load({
       const [notice, setNotice] = useState('')
       const [error, setError] = useState('')
       const [busy, setBusy] = useState(false)
+      const [opacity, setOpacity] = useState(DEFAULT_SURFACE_OPACITY)
 
       const injectedSessionId = props && props.sessionId
       const sessionId = useCurrentSessionId(ctx, injectedSessionId)
@@ -1616,7 +1617,10 @@ window.__ModuleLoader__.load({
         try {
           const payload = await send(ROUTE + '/state', 'GET')
           setState(payload)
-          if (payload && typeof payload.surfaceOpacity === 'number') applySurfaceOpacity(payload.surfaceOpacity)
+          if (payload && typeof payload.surfaceOpacity === 'number') {
+            setOpacity(payload.surfaceOpacity)
+            applySurfaceOpacity(payload.surfaceOpacity)
+          }
           setError('')
           return payload
         } catch (err) {
@@ -1626,6 +1630,12 @@ window.__ModuleLoader__.load({
       }, [])
 
       useEffect(function () { load() }, [load])
+      useEffect(function () { applySurfaceOpacity(opacity) }, [opacity])
+      // 与侧栏面板同一套语义：拖杆只改本地与 CSS，松手/回车/失焦才落盘。
+      const commitOpacity = useCallback(function () {
+        send(ROUTE + '/appearance', 'PUT', { surfaceOpacity: opacity })
+          .catch(function (err) { setError(describeError(err, tt)) })
+      }, [opacity, tt])
 
       // Adopt the saved policy when the workspace changes. Deliberately NOT
       // keyed on `state`: the 10s poll and the post-save reload both replace
@@ -1804,6 +1814,29 @@ window.__ModuleLoader__.load({
             }, saveMessage(state, off))
           },
         }, tt('action.save'))),
+      // 2026-12-18：外观滑杆此前只加在侧栏面板上，而用户天天打开的是这个
+      // 360px 的 chip 浮层 —— 于是「找不到外观」。两处都要有，且共用同一个
+      // /appearance 接口与同一份 CSS 变量。
+      h('details', { className: 'wg-details' },
+        h('summary', null,
+          h('span', { className: 'wg-grow', style: S.grow }, tt('appearance')),
+          h('span', { className: 'wg-range-val' }, String(opacity) + '%')),
+        h('div', { className: 'wg-details-body' },
+          h('div', { className: 'wg-range' },
+            h('input', {
+              type: 'range', min: 0, max: 100, step: 1, value: opacity,
+              'aria-label': tt('appearance.opacity'),
+              onChange: function (event) {
+                const next = clampOpacity(event.target.value)
+                setOpacity(next)
+                applySurfaceOpacity(next)
+              },
+              onPointerUp: commitOpacity,
+              onKeyUp: commitOpacity,
+              onBlur: commitOpacity,
+            }),
+            h('span', { className: 'wg-range-val' }, String(opacity) + '%')),
+          h('div', { className: 'wg-hint', style: { ...S.hint, marginTop: 6 } }, tt('appearance.opacity.hint')))),
       state
         ? h(GateBody, {
             state: state,

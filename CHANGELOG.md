@@ -3,6 +3,15 @@
 本文件记录每个发布版本的**用户可见**变更。格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0.0/)，
 版本号遵循 [语义化版本 2.0](https://semver.org/lang/zh-CN/)。
 
+## [0.2.12] - 2026-12-18
+
+### 修复
+
+- 外观（表面不透明度）此前只加在侧栏的「工作区隔离」完整面板上，而用户天天打开的是会话头部
+  chip 弹出的 360px 浮层 —— 于是出现「找不到外观这个设置」。现在浮层里也有同一个折叠块，
+  与面板共用 `/appearance` 接口和同一份 `--wg-surface-opacity`，拖杆在浮层里同样实时生效。
+- 新增回归护栏：外观折叠块必须同时出现在面板与浮层两处，只加一处即失败。
+
 ## [0.2.11] - 2026-12-18
 
 ### 修复
@@ -74,7 +83,8 @@
 
 首个公开版本：按工作区的插件 / 技能门控、侧边栏面板、会话 chip 浮层。
 
-[Unreleased]: https://github.com/CyberYui/dsh-workspace-isolate/compare/v0.2.11...HEAD
+[Unreleased]: https://github.com/CyberYui/dsh-workspace-isolate/compare/v0.2.12...HEAD
+[0.2.12]: https://github.com/CyberYui/dsh-workspace-isolate/compare/v0.2.11...v0.2.12
 [0.2.11]: https://github.com/CyberYui/dsh-workspace-isolate/compare/v0.2.10...v0.2.11
 [0.2.10]: https://github.com/CyberYui/dsh-workspace-isolate/compare/v0.2.9...v0.2.10
 [0.2.9]: https://github.com/CyberYui/dsh-workspace-isolate/compare/v0.2.8...v0.2.9
