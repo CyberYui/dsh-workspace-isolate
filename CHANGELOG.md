@@ -3,6 +3,50 @@
 本文件记录每个发布版本的**用户可见**变更。格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0.0/)，
 版本号遵循 [语义化版本 2.0](https://semver.org/lang/zh-CN/)。
 
+## [0.2.14] - 2026-12-19
+
+### 界面 · 第六轮（用户 m03421）
+
+- **chip 拖杆卡顿（第二轮）**：上一轮把「拖杆」从 React 重渲染里拿出来了，但每个 `input` 还在往 `document.documentElement` 写
+  `--wg-surface-opacity`，并让浮层的 `backdrop-filter` 半径跟着浓度变 —— 等于每帧重算整份宿主 DOM 的自定义属性 + 重新磨砂整块 20 多张卡片的浮层。
+  现在浓度拆成两个变量，且只写本插件自己的根节点（`.wg-chip` / `.wg-popover` / `.wg-panel`）：
+  `--wg-surface-opacity` 是拖动中的实时值，只驱动主表面底色与外观卡里的预览；
+  `--wg-raised-opacity` 是落盘值，驱动卡片等抬升表面的底色与磨砂半径，松手/失焦提交后才更新。
+  同一帧内多次 `input` 由 `requestAnimationFrame` 合并；新挂载的面板/浮层用最近落盘值做初值，不再闪一下 85%。
+- **标题显示本插件版本**：host 从同目录 `package.json` 读出版本（`/api/dsh-workspace-isolate/state` 的 `pluginVersion`），
+  侧栏面板标题与 chip 浮层标题后面各加一颗版本药丸（`.wg-ver`，显示当前安装的版本号），不用再去插件市场看。
+- **chip 与侧栏解耦**：`GateBody` 新增 `compact` 开关，HeaderChip 传 `compact: true` —— 浮层（轻量操作台）不再显示「诊断信息」折叠块，
+  也不再显示底部那行长说明；侧栏面板保留诊断（默认折叠、点开才拉 `/doctor`）。compact 时 `useSlotDiag` 连 slot 表的读取和 `slot-diag` 上报都不执行。
+- `test/css-invariants.mjs` 升级到 15 组：两个浓度变量的写法、磨砂跟落盘值、预览实时、compact 隐藏诊断与说明、版本药丸两处都在，全部有护栏。
+
+### 界面 · 第五轮（0.2.10–0.2.12 积压）
+
+- **侧栏面板的标题 / 副标题 / 外观终于真的上屏了**。0.2.10 起 `details` 块结尾多写了一个 `)`，
+  把 `return h('div', { className: 'wg-panel', ... })` 提前闭合，整条 return 变成逗号表达式，
+  侧栏只渲染出最后的滚动区 —— 这就是「找不到外观这个设置」的真正原因（浮层里有，面板里从没渲染过）。
+- **分区外框**：侧栏的标题区、工作区、外观都套进统一的 `.wg-sec` 细边白底卡（圆角 12、1px 描边、浅投影），
+  工作区左缘带门控状态色条；移除了工作区里重复的第二个「刷新」按钮；诊断信息也加了框。
+- **卡片高度交还内容**：去掉 `.wg-card--plugin` 固定 116px，380px 的 chip 浮层里不再出现半截空白。
+- **瀑布流分栏**：`.wg-grid` 改成若干 `.wg-col` 独立纵列（268px 一列，`i % n` 轮转分配）；
+  多条目组卡展开只在所在列向下延伸，不再用 `grid-column:1/-1` 强占整行。
+- 卡片复选框与标题对齐（`align-items:flex-start`）。
+- `test/css-invariants.mjs` 第 14 组护栏：固定高度 / 整行组卡 / 裸卡套卡 / 外观块括号回归都会被拦下。
+
+### 国际化 · 第七轮（用户 m03628 / m03663）
+
+- **英文文案对齐用户改写的中文**：`subtitle`、`appearance.opacity.hint`、`appearance.preview.copy`、
+  `appearance.preview.hint` 四条按新语义重写英文（旧英文仍在说「滑杆下方是示例正文 + 真实卡片」，
+  新中文已改成「以上内容为预览，用插件卡片举例」）。
+- **「组」角标不再写死中文**：卡片右上角那枚角标原先是 CSS 里的 `content:"组"`，切到英文界面照样显示中文；
+  现在 CSS 只读 `content:attr(data-badge)`，文案由 JSX 传 `tt('badge.group')`（en `group` / zh `组`）。
+- `test/css-invariants.mjs` 升到 **16 组**：组角标必须读 `data-badge`、CSS 的 `content` 里不得再出现中文、
+  `badge.group` 必须 en/zh 各一条。
+
+### 文档
+
+- README 换封面（中英文两版）与侧栏 / 浮层静态预览，新增「两个界面，两种定位」对照表；开发章节的不变量数量 9 → 16。
+- 删除过时的 `docs/screenshots/popover-skills.png`：浮层的技能页已与插件页共用同一份清单，不再单独截图。
+
 ## [0.2.13] - 2026-12-18
 
 ### 修复
@@ -102,7 +146,9 @@
 
 首个公开版本：按工作区的插件 / 技能门控、侧边栏面板、会话 chip 浮层。
 
-[Unreleased]: https://github.com/CyberYui/dsh-workspace-isolate/compare/v0.2.12...HEAD
+[Unreleased]: https://github.com/CyberYui/dsh-workspace-isolate/compare/v0.2.14...HEAD
+[0.2.14]: https://github.com/CyberYui/dsh-workspace-isolate/compare/v0.2.13...v0.2.14
+[0.2.13]: https://github.com/CyberYui/dsh-workspace-isolate/compare/v0.2.12...v0.2.13
 [0.2.12]: https://github.com/CyberYui/dsh-workspace-isolate/compare/v0.2.11...v0.2.12
 [0.2.11]: https://github.com/CyberYui/dsh-workspace-isolate/compare/v0.2.10...v0.2.11
 [0.2.10]: https://github.com/CyberYui/dsh-workspace-isolate/compare/v0.2.9...v0.2.10

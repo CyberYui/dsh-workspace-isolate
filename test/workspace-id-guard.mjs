@@ -23,6 +23,10 @@ const REPO = path.resolve(HERE, '..')
 const ROUTE = '/api/dsh-workspace-isolate'
 
 const results = []
+// ctx.effect really runs now (the disposer has to be exercised), which means
+// every world starts a 10s replay timer. Collect them so the file can shut them
+// down before it exits.
+const allWorlds = []
 function test(name, fn) {
   return Promise.resolve()
     .then(fn)
@@ -75,16 +79,19 @@ function makeWorld(options) {
     update: async function (id, patch) { entries.find(function (e) { return e.id === id }).disabled = patch.disabled },
   }
   const routes = new Map()
+  const effects = []
   const ctx = {
     loader: loader,
     workspaceRegistry: { list: function () { return [{ id: 'ws1', path: workspace, title: 'WS1', status: async function () { return 'ok' } }] } },
     skills: { list: async function () { return [] } },
     get: function () { return undefined },
     inject: function () {},
-    effect: function () { return function () {} },
+    effect: function (fn) { const off = fn(); effects.push(off); return off },
     connection: { fetch: { register: function (route) { routes.set(route.path, route) } } },
   }
-  return { root: root, home: home, profile: profile, workspace: workspace, entries: entries, loader: loader, ctx: ctx, routes: routes, dataFile: dataFile }
+  const world = { root: root, home: home, profile: profile, workspace: workspace, entries: entries, loader: loader, ctx: ctx, routes: routes, effects: effects, dataFile: dataFile }
+  allWorlds.push(world)
+  return world
 }
 
 async function call(world, routePath, method, body) {
@@ -162,6 +169,72 @@ await test('guard: an ordinary id still works end to end', async function () {
   const armed = await call(world, '/arm', 'POST', { workspaceId: 'ws1', armed: true })
   assert.equal(armed.status, 200)
 })
+
+await test('guard: a reserved id that is an Object member, not a prototype link, is refused too', async function () {
+  // '__proto__' is only one way in. 'toString' does not pollute anything, it
+  // just makes `!state.workspaces[id]` false, so the record is never created and
+  // the policy is written onto a shared function object — silently dropped by
+  // JSON.stringify and gone on the next boot.
+  const world = makeWorld({})
+  host.apply(world.ctx, { gatingEnabled: true, protectIds: [], dataFile: world.dataFile })
+  const put = await call(world, '/disabled', 'PUT', { workspaceId: 'toString', ids: ['alpha'] })
+  assert.equal(put.status, 400, 'toString is refused: ' + JSON.stringify(put.body))
+  const doc = (await call(world, '/doctor', 'GET')).body
+  assert.equal(doc.policy, 0, 'no policy was stored for a refused id')
+})
+
+await test('doctor: disposing re-enables every switch the plugin holds', async function () {
+  // The loader is process-wide. A dispose that only clears the interval leaves
+  // every gated plugin off, and the replacement instance starts with an empty
+  // `applied`, so nothing can switch them back on.
+  const world = makeWorld({})
+  host.apply(world.ctx, { gatingEnabled: true, protectIds: [], dataFile: world.dataFile })
+  // Gating is enforced for the armed workspace only, so arm it before asserting
+  // anything about the loader.
+  await call(world, '/arm', 'POST', { workspaceId: 'ws1', armed: true })
+  await call(world, '/disabled', 'PUT', { workspaceId: 'ws1', ids: ['alpha'] })
+  // /disabled persists the policy and applies it through a fire-and-forget
+  // replay, so the loader update lands a tick later.
+  await new Promise(function (resolve) { setTimeout(resolve, 30) })
+  assert.equal(world.entries.find(function (e) { return e.id === 'alpha' }).disabled, true, 'the switch was applied')
+  const off = world.effects[0]
+  assert.equal(typeof off, 'function', 'ctx.effect returned a disposer')
+  off()
+  await new Promise(function (resolve) { setTimeout(resolve, 30) })
+  assert.equal(world.entries.find(function (e) { return e.id === 'alpha' }).disabled, false,
+    'dispose put the entry back')
+})
+
+await test('doctor: a release that failed keeps the record, so a retry can still release it', async function () {
+  // release() used to drop the id from `applied` unconditionally. One failed
+  // loader.update then stranded the plugin: applyGating stops trying, release
+  // finds no id, and only a DSH restart recovers it.
+  let failing = false
+  const world = makeWorld({})
+  const real = world.loader.update
+  world.loader.update = async function (id, patch) {
+    if (failing) throw new Error('loader is recomposing')
+    return real(id, patch)
+  }
+  host.apply(world.ctx, { gatingEnabled: true, protectIds: [], dataFile: world.dataFile })
+  await call(world, '/arm', 'POST', { workspaceId: 'ws1', armed: true })
+  await call(world, '/disabled', 'PUT', { workspaceId: 'ws1', ids: ['alpha'] })
+  await new Promise(function (resolve) { setTimeout(resolve, 30) })
+  failing = true
+  await call(world, '/disabled', 'PUT', { workspaceId: 'ws1', ids: [] })
+  failing = false
+  await call(world, '/disabled', 'PUT', { workspaceId: 'ws1', ids: [] })
+  assert.equal(world.entries.find(function (e) { return e.id === 'alpha' }).disabled, false,
+    'the second release attempt succeeded')
+})
+
+// Every world armed a replay timer through ctx.effect; drop them all so the
+// process is free to exit. The disposer is idempotent in the plugin.
+for (const world of allWorlds) {
+  for (const off of world.effects) {
+    try { off() } catch (error) { /* a failing disposer must not fail the run */ }
+  }
+}
 
 const failed = results.filter(function (r) { return !r.ok })
 for (const r of results) console.log((r.ok ? 'ok   ' : 'FAIL ') + r.name + (r.ok ? '' : ' :: ' + (r.error && r.error.message)))

@@ -22,6 +22,19 @@ export const inject = ['loader', 'workspaceRegistry', 'skills', 'connection']
 const ROUTE = '/api/dsh-workspace-isolate'
 const STATE_VERSION = 1
 
+/**
+ * 本插件自己的版本号，从同目录的 package.json 读（2026-12-19：面板与 chip 标题
+ * 直接显示，不必再去插件市场查）。读失败时为空串，界面不显示药丸，不影响加载。
+ */
+const PLUGIN_VERSION = (function () {
+  try {
+    const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
+    return typeof pkg.version === 'string' ? pkg.version : ''
+  } catch (error) {
+    return ''
+  }
+})()
+
 /** Largest /diag payload accepted, and the size at which diag.log is rotated. */
 const DIAG_MAX_BYTES = 8192
 const DIAG_LOG_LIMIT = 1024 * 1024
@@ -61,7 +74,15 @@ function emptyState() {
  * file edited by hand is filtered the same way, because it is read with the
  * same trust.
  */
-const RESERVED_WORKSPACE_IDS = new Set(['__proto__', 'constructor', 'prototype'])
+// The Object.prototype spellings are reserved too: a workspace directory named
+// 'toString' would pass the three below, then `state.workspaces[id]` would read
+// the inherited function instead of undefined and the policy would silently
+// disappear (and a later write would land on a shared function object).
+const RESERVED_WORKSPACE_IDS = new Set([
+  '__proto__', 'constructor', 'prototype', 'toString', 'valueOf', 'hasOwnProperty',
+  'isPrototypeOf', 'propertyIsEnumerable', 'toLocaleString',
+  '__defineGetter__', '__defineSetter__', '__lookupGetter__', '__lookupSetter__',
+])
 
 /** Returns a safe workspace id, or null when the id cannot be used as a key. */
 function normalizeWorkspaceId(id) {
@@ -75,7 +96,11 @@ function normalizeWorkspaceId(id) {
 function normalizeState(raw) {
   const state = emptyState()
   if (!raw || typeof raw !== 'object') return state
-  if (typeof raw.activeWorkspaceId === 'string') state.activeWorkspaceId = raw.activeWorkspaceId
+  // Filtered exactly like the workspaces keys: a hand-edited file is read with
+  // the same trust as an API caller's id, and the comment above this function
+  // promises as much.
+  const activeWorkspaceId = normalizeWorkspaceId(raw.activeWorkspaceId)
+  if (activeWorkspaceId) state.activeWorkspaceId = activeWorkspaceId
   if (typeof raw.autoFollow === 'boolean') state.autoFollow = raw.autoFollow
   // Reader-facing appearance control. A number outside 0..100 is a corrupted
   // file, so clamp rather than reject: the slider is not worth a broken panel.
@@ -117,7 +142,11 @@ function readState(file) {
 
 async function writeState(file, state) {
   await mkdir(dirname(file), { recursive: true })
-  const tmp = file + '.tmp-' + process.pid + '-' + Date.now()
+  // pid + ms is not unique: /arm and /appearance arriving in the same
+  // millisecond would share a tmp path, the second write truncates the first
+  // and its rename then finds nothing to rename (ENOENT -> writeError, and the
+  // file on disk is a half-updated snapshot).
+  const tmp = file + '.tmp-' + process.pid + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8)
   await writeFile(tmp, JSON.stringify(state, null, 2), 'utf8')
   await rename(tmp, file)
 }
@@ -640,15 +669,25 @@ export function apply(ctx, config) {
       return []
     }
     const changes = []
+    const failed = new Set()
     for (const id of ours) {
+      // A failed re-enable stays in `applied`. `ours` is the only record of what
+      // this plugin switched off, so dropping the id here makes it unreachable
+      // for the rest of the process: applyGating() skips it (`ours.has` is false)
+      // and release() cannot find it again, while the loader still reports it
+      // disabled. The reader sees "the panel says off and ticking it does
+      // nothing", recoverable only by restarting DSH.
       try {
         await loader.update(id, { disabled: false })
-        changes.push({ id: id, action: 'enable', ok: true })
       } catch (error) {
+        failed.add(id)
         changes.push({ id: id, action: 'enable', ok: false, error: String(error?.message || error) })
+        continue
       }
+      changes.push({ id: id, action: 'enable', ok: true })
     }
-    applied.delete(workspaceId)
+    if (failed.size) applied.set(workspaceId, failed)
+    else applied.delete(workspaceId)
     return changes
   }
 
@@ -718,6 +757,7 @@ export function apply(ctx, config) {
     for (const entry of loader.entries()) known.add(entry.id)
     const workspaces = await workspaceRows(ctx.workspaceRegistry, state, known)
     return {
+      pluginVersion: PLUGIN_VERSION,
       gatingEnabled: Boolean(config.gatingEnabled),
       autoFollow: Boolean(state.autoFollow),
       surfaceOpacity: state.surfaceOpacity,
@@ -730,6 +770,93 @@ export function apply(ctx, config) {
       // renamed or removed and the policy is promising switches it cannot do.
       policyStale: workspaces.reduce(function (total, row) { return total + row.stale.length }, 0),
       lastWriteError: writeError,
+    }
+  }
+
+  /**
+   * Read-only self-check: compare the three sources of truth — the state file,
+   * the in-memory `applied` set, and the loader — and name the disagreements.
+   *
+   * Every failure mode this plugin has is silent. A policy id with no loader
+   * entry, an id recorded as switched off that the loader reports on, a plugin
+   * the profile disabled in cordis.patch.yml that the panel still offers a
+   * switch for: none of them throws, none of them logs, and what the reader
+   * sees is "the panel and the loader disagree". This is the one place that
+   * says it out loud.
+   */
+  async function doctor() {
+    const issues = []
+    const warn = function (code, message, id) { issues.push({ code: code, level: 'warn', id: id || '', message: message }) }
+    const bad = function (code, message) { issues.push({ code: code, level: 'error', id: '', message: message }) }
+
+    let entries = []
+    try {
+      entries = [...loader.entries()]
+    } catch (error) {
+      bad('loader-unreadable', 'loader.entries() threw: ' + String(error?.message || error))
+    }
+    const known = new Map()
+    for (const entry of entries) known.set(entry.id, entry)
+
+    const profileOff = new Set()
+    try {
+      for (const id of profileDisabledIds()) profileOff.add(id)
+    } catch (error) {
+      warn('profile-unreadable', 'cordis.patch.yml could not be read: ' + String(error?.message || error))
+    }
+
+    const armed = state.activeWorkspaceId
+    const record = armed && Object.prototype.hasOwnProperty.call(state.workspaces, armed)
+      ? state.workspaces[armed]
+      : null
+    const policy = record && Array.isArray(record.disabled) ? record.disabled : []
+
+    const appliedIds = new Set()
+    for (const ids of Array.from(applied.values())) {
+      for (const id of ids) appliedIds.add(id)
+    }
+
+    // 1. A policy id the loader has never heard of: a plugin renamed or removed
+    //    after the policy was written. The switch is a promise to nobody.
+    const missing = policy.filter(function (id) { return !known.has(id) })
+    for (const id of missing) warn('policy-missing-entry', 'policy switches off an id the loader does not have', id)
+
+    // 2. A policy id the profile itself disabled: /disabled refuses to store it,
+    //    so one here can only be a hand-edited state file, and the switch would
+    //    silently do nothing.
+    const shadowed = policy.filter(function (id) { return profileOff.has(id) })
+    for (const id of shadowed) warn('policy-shadowed-by-profile', 'cordis.patch.yml already disables this, so the switch does nothing', id)
+
+    // 3. This plugin recorded the entry as off and the loader says it is on:
+    //    the switch was dropped and not yet replayed.
+    for (const id of Array.from(appliedIds)) {
+      const entry = known.get(id)
+      if (entry && !entry.disabled) warn('applied-drift', 'recorded as switched off, but the loader reports it on', id)
+    }
+
+    // 4. Policy says off, loader agrees, and this process no longer holds it: a
+    //    recompose dropped the record. Harmless until the policy is edited.
+    for (const id of policy) {
+      const entry = known.get(id)
+      if (!entry || !entry.disabled || appliedIds.has(id)) continue
+      warn('policy-not-applied', 'policy and loader agree it is off, but this process lost the record', id)
+    }
+
+    // 5. The state file is the only durable record of a policy. If the last
+    //    write failed, everything above describes a file that may not exist.
+    if (writeError) bad('state-write-failed', writeError)
+    if (!config.gatingEnabled && armed) warn('armed-but-disabled', 'gatingEnabled is false, so the armed workspace is not enforced')
+
+    return {
+      ok: !issues.some(function (issue) { return issue.level === 'error' }),
+      armed: armed,
+      policy: policy.length,
+      applied: appliedIds.size,
+      entries: entries.length,
+      missing: missing.length,
+      shadowed: shadowed.length,
+      writeError: writeError,
+      issues: issues,
     }
   }
 
@@ -773,6 +900,14 @@ export function apply(ctx, config) {
           dumpAt = now
         }
         return json(snap)
+      },
+    },
+    {
+      path: ROUTE + '/doctor',
+      methods: ['GET'],
+      requestBody: 'buffered',
+      fetch: async function () {
+        return json(await doctor())
       },
     },
     {
@@ -998,16 +1133,49 @@ export function apply(ctx, config) {
     }
   }
 
-  // Re-assert the armed workspace on boot and on a slow timer. A profile
+  let disposed = false
+
+  /**
+   * Replay the armed policy without letting a loader error reach the host.
+   * `loader.entries()` throws while the profile is recomposing; from a timer
+   * callback that rejection is unhandled, and Node 15+ turns an unhandled
+   * rejection into process exit. Gating is advisory; the host is not.
+   */
+  function replay(workspaceId) {
+    return applyGating(workspaceId).catch(function (error) {
+      console.warn('[workspace-isolate] gating replay failed:', error?.message || error)
+    })
+  }
+
+  // Re-assert the armed workspace on boot and on a slow timer: a profile
   // recompose (HMR) rebuilds loader entries and drops in-memory switches.
   ctx.effect(function () {
+    if (state.activeWorkspaceId && config.gatingEnabled && !disposed) replay(state.activeWorkspaceId)
     const timer = setInterval(function () {
-      if (state.activeWorkspaceId && config.gatingEnabled) applyGating(state.activeWorkspaceId)
+      if (!disposed && state.activeWorkspaceId && config.gatingEnabled) replay(state.activeWorkspaceId)
     }, 10000)
-    return function () { clearInterval(timer) }
-  }, 'workspace-isolate: state')
 
-  if (state.activeWorkspaceId && config.gatingEnabled) {
-    void applyGating(state.activeWorkspaceId)
-  }
+    // Disposing drops this closure's `applied` map, but the loader is
+    // process-wide and keeps every `disabled: true` written through it. So a
+    // config change, HMR or upgrade left every gated plugin switched off with
+    // nothing able to switch it back: the replacement instance starts with an
+    // empty `applied`, so re-disabling is a no-op and /arm {armed:false} finds
+    // no id at all. Re-enable here, before the map goes away.
+    return function () {
+      disposed = true
+      clearInterval(timer)
+      const stale = new Set()
+      for (const ids of Array.from(applied.values())) {
+        for (const id of ids) stale.add(id)
+      }
+      applied.clear()
+      for (const id of stale) {
+        // Fire-and-forget: the loader may already be gone during teardown, and
+        // a throw here would abort the cleanup for the remaining ids.
+        Promise.resolve()
+          .then(function () { return loader.update(id, { disabled: false }) })
+          .catch(function () {})
+      }
+    }
+  }, 'workspace-isolate: state')
 }

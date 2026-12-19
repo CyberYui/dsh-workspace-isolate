@@ -12,6 +12,10 @@
 
 每个工作区一份独立的插件与技能开关：在这个工作区关掉的插件，只在这个工作区关掉。
 
+![工作区隔离：左侧栏面板，右 chip 浮层](docs/screenshots/cover-zh.png)
+
+*English cover: [cover-en.png](docs/screenshots/cover-en.png)*
+
 ## 它解决什么
 
 DSH 的插件是**按 profile 全局加载**的：`cordis.patch.yml` 里写 `disabled: true`，所有工作区一起失效。
@@ -26,24 +30,32 @@ DSH 的插件是**按 profile 全局加载**的：`cordis.patch.yml` 里写 `dis
 
 ## 界面
 
-**侧边栏面板** —— 外观滑杆（含 chip 压在正文上的实时预览）、工作区列表、每个工作区的插件 / 技能清单。
-
 ![侧边栏面板](docs/screenshots/panel-preview.png)
 
-**会话 chip 的浮层 · 插件页** —— 按来源（官方 / 社区）分卡的插件清单，可展开看单个条目。
+![会话 chip 浮层](docs/screenshots/popover-plugins.png)
 
-![浮层·插件页](docs/screenshots/popover-plugins.png)
-
-**会话 chip 的浮层 · 技能页** —— 技能按来源分组，行内标注来源与说明。
-
-![浮层·技能页](docs/screenshots/popover-skills.png)
-
-> 三张图是按 `client.js` 的 DOM 结构与 `PANEL_CSS` / `CHIP_CSS` 样式令牌 1:1 复刻的**静态预览**，
+> 两张图是按 `client.js` 的 DOM 结构与 `PANEL_CSS` / `CHIP_CSS` 样式令牌 1:1 复刻的**静态预览**，
 > 不是运行截图（DSH 的界面在 Electron 渲染进程里，需要登录态才能截）。数据为示例。
 
-- **侧边栏面板**：跨工作区管理。工作区列表、每个工作区的插件/技能开关、「保存并启用 / 捕获当前状态 / 清空 / 停用」。
-- **会话 chip**：跟随当前会话所属工作区，只读展示 + 快速开关。
-- **外观卡片**：面板顶部一个 0–100% 的滑杆，实时预览本插件的表面不透明度（见下一节）。
+### 两个界面，两种定位
+
+| | 侧边栏面板 | 会话 chip 浮层 |
+| --- | --- | --- |
+| 定位 | 完整管理台 | 轻量操作台 |
+| 工作区 | 下拉切换，左缘带门控状态色条 | 跟随当前会话，一键「跟随工作区」 |
+| 插件 / 技能 | 全部，可按来源筛选、搜索 | 同一份清单，卡片紧凑、可展开 |
+| 诊断信息 | 有（默认折叠，点开才拉 `/doctor`） | **不显示** |
+| 外观滑杆 | 有 | 有 |
+
+浮层故意不做成「和侧栏一样全」：它是标题栏上的弹窗，屏幕里能放的东西有限，
+把诊断、长说明、完整工作区表都塞进去，只会让每次打开都更长、更慢。
+
+### 其他细节
+
+- **标题栏显示本插件版本**：面板与浮层的标题后面各有一颗 `v0.2.14` 小药丸，不用再跑去插件市场看。
+- **来源一眼可分**：社区 / 官方 / 内置各有自己的强调色（卡片左缘色条 + 来源药丸）；多条目组卡右上角还有角标（中文 `组`、英文 `group`）。
+- **卡片高度交给内容**：没有固定卡高，短描述就是短卡；多条目组卡展开只在所在列向下延伸，不强占整行。
+- **瀑布流分栏**：卡片按列分配（268px 一列），展开的组卡不会把旁边两列顶出大片空白。
 
 ## 安装
 
@@ -87,26 +99,32 @@ dsh plugin add @cyberyui/dsh-workspace-isolate --profile desktop
 
 ## 外观：表面不透明度
 
-装了 wallpaper 引擎之后，玻璃配方会在 `body[data-we-glass-page]` 上改写 `--dsw-alias-bg-layer-*`，
-本插件的面板、chip 与浮层会跟着变成「玻璃片」——背景透出花纹、文字压在上面看不清。
-所以本插件把不透明度**收回自己手里**，而不是继承宿主的玻璃配方：
+玻璃效果**完全由本插件自己实现**，不依赖任何 wallpaper 类插件，也不读 `body[data-we-glass-page]` 这类外部标记
+（那种写法在 wallpaper 插件卸载后就永久失效，是 0.2.13 修掉的真实 bug）：
 
-- **基色** `--we-panel-color`：不透明的主题面（浅色纯白、深色 `rgb(35,35,36)`）。
-- **釉色** `--we-surface-tint-light` / `--we-surface-tint-dark`：你在 wallpaper 里选的那个玻璃色。
-- **浓度** `--wg-surface-opacity`：本插件面板上的滑杆，0..1，默认 **0.85**。
-
-视觉效果仍然跟随你的玻璃色与玻璃开关（和设置窗、侧栏同源），但可读性由本插件自己兜住。
+- **基色** 取自主机自己的层色令牌 `--dsw-alias-bg-layer-1/2/3`，浅色 / 深色主题都跟着主题走。
+- **浓度** 由本插件的 `--wg-surface-opacity` 控制（0–1，默认 **0.85**），用 `color-mix()` 把基色混成半透明。
+- **磨砂强度与浓度反比**（越透越糊）；100% 时仍保留 15%（chip）/ 22%（面板）的底色作可读性地基，文字不会看不清。
 
 滑杆的端点语义是刻意的：
 
 | 位置 | 结果 |
 | --- | --- |
-| 0% | 表面**完全透明**——面板/chip/浮层的底消失，只剩文字与边框 |
-| 100% | 表面**完全不透明**——纯色面，完全不透壁纸 |
+| 0% | 表面**完全透明**——面板 / chip / 浮层的底消失，只剩文字与边框 |
+| 100% | 表面**完全不透明**——纯色面，完全不透背景 |
 | 中间 | 单调过渡，釉色占比随浓度缩放 |
 
-拖动时只改本地与 CSS（实时预览），**松手 / 回车 / 失焦才落盘**，所以拖一圈不会写一百次文件。
-值存在状态文件里，**实时生效，不需要重启 DSH**。
+拖动时只改 CSS 变量和标签文本（实时预览），**松手 / 回车 / 失焦才落盘**，所以拖一圈不会写一百次文件，
+也不会每帧重渲染整个面板。
+
+浓度拆成两个变量，让「拖动中」和「落盘后」各管各的：
+
+| 变量 | 含义 | 驱动 |
+| --- | --- | --- |
+| `--wg-surface-opacity` | 拖动中的实时值 | 主表面底色、外观卡里的预览 |
+| `--wg-raised-opacity` | 最近一次落盘值 | 卡片等抬升表面的底色与磨砂半径 |
+
+同一帧内的多次 `input` 由 `requestAnimationFrame` 合并；新挂载的面板 / 浮层用最近落盘值做初值，不会先闪一下 85%。
 
 这个设置**不在** `cordis.patch.yml` 的配置里：它属于运行时状态，真值只有一处（状态文件），
 避免「配置写 85、状态写 60」这种两处真值。
@@ -140,15 +158,17 @@ dataFile: ''             # 留空 = <home>/dsh-workspace-isolate/workspaces.json
 node --check index.js client.js                  # 语法
 node .github/scripts/repo-hygiene.mjs verify    # 结构 + 回归标记门禁
 node test/host-regression.mjs                    # 行为回归（B1–B11）
-node test/css-invariants.mjs                     # 玻璃适配样式回归（9 组不变量）
+node test/css-invariants.mjs                     # 玻璃适配样式回归（16 组不变量）
 npm test                                         # 上面两个回归一起跑
 ```
 
 `test/host-regression.mjs` 用临时目录和假 loader 覆盖十一类回归，不碰真实 profile、不需要 DSH 在跑。
 `repo-hygiene.mjs verify` 额外检查这些修复的回归标记还在，防止有人删掉修复后测试跟着改绿。
-`test/css-invariants.mjs` 盯住玻璃适配的三套旧方案（`--wg-wash`、`--we-readability-floor`、
-`(1 - var(--wg-surface-opacity`）不要回来——那三次都是真实翻车，改动原因写在脚本头部。
-
+`test/css-invariants.mjs` 盯 **16 组**不变量，每一条都是真实翻车换来的：玻璃适配的三套旧方案
+（`--wg-wash`、`--we-readability-floor`、`(1 - var(--wg-surface-opacity`）不许回来；
+卡片不许再出现固定高度或「组卡强占整行」；`.wg-details` 必须有且只有两处（侧栏 + 浮层）；
+CSS 的 `content` 里不许出现中文（切英文界面会露馅）；`badge.group` 必须 en/zh 各一条；
+两个浓度变量、磨砂跟落盘值、compact 隐藏诊断、版本药丸两处都在，也都有护栏。
 ### 改完之后
 
 插件装在三处：本仓库、`<DSH_Assets>/DSH_Plugins/dsh-workspace-isolate`、profile 的
@@ -206,3 +226,23 @@ npm 将在 **2027 年 1 月**移除「bypass-2FA 令牌直接发布新版本」�
 ## 许可
 
 MIT
+
+## English
+
+**What it does.** DSH loads plugins per profile, so `disabled: true` in `cordis.patch.yml` turns a plugin off in every workspace. This plugin moves the switch down to the **workspace**: uncheck a plugin in one workspace and it stays loaded everywhere else — no `cordis.patch.yml` edit, no restart.
+
+- **Sidebar panel** — pick a workspace, toggle plugins and skills, save and enable.
+- **Session chip** — shows the gating state of the current session's workspace; click it for a compact console (gate, follow workspace, appearance, plugin list). No diagnostics, no long copy: it is a lightweight console, not a second panel.
+- **Appearance** — a 0–100% opacity slider for the plugin's own glass surface. Self-contained: no wallpaper plugin, no `data-we-glass-page` hook.
+- **Version pill** — the panel and popover titles show the installed plugin version, so you don't have to open the marketplace.
+- **No jank while dragging** — the slider writes CSS variables only, coalesced per frame; the committed value (`--wg-raised-opacity`) updates on release.
+
+**Install.**
+
+```bash
+dsh plugin add @cyberyui/dsh-workspace-isolate --profile desktop
+```
+
+**Requirements.** DSH `>=0.2.0-rc.1 <0.4.0-0`; no third-party dependencies (`@deepseek-ai/schemastery` is injected by the host). No build step.
+
+**License.** MIT

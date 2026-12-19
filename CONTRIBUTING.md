@@ -46,7 +46,7 @@
 node --check index.js client.js     # 语法
 node .github/scripts/repo-hygiene.mjs verify   # 结构 + 回归标记 + workflow 表达式门禁
 node test/host-regression.mjs       # 行为回归（B1–B11）
-node test/css-invariants.mjs        # 玻璃适配样式 9 组不变量
+node test/css-invariants.mjs        # 玻璃适配样式 13 组不变量
 ```
 
 `npm test` / `npm run verify` 是 `node test/host-regression.mjs && node test/css-invariants.mjs` 的别名。
@@ -58,6 +58,27 @@ node test/css-invariants.mjs        # 玻璃适配样式 9 组不变量
 - **不要为了绕过门禁而删测试。** `repo-hygiene.mjs verify` 会检查 B1–B9 的回归标记还在；
   `host-regression.mjs` 会真的跑行为。两边都过才算过。
 - **不要提交任何真实密钥、token、本机绝对路径。** 仓库里没有 `.env`，也不该有。
+
+## 发布：先本地试用，再对外
+
+这个插件有真实下载量（每周数百次安装），**debug 一次就发一版是不合理的**——
+版本号会变成噪音，下游也没法判断哪一版值得升。规则：
+
+1. **改完先不提交。** 把 profile 里的依赖指向仓库，而不是 registry：
+
+   ```jsonc
+   // <profile>/package.json
+   "@cyberyui/dsh-workspace-isolate": "link:/path/to/dsh-workspace-isolate"
+   ```
+
+   `pnpm install` 之后**重启 DSH**（客户端插件由服务端在启动时加载），改动立刻可见。
+
+2. 在真实会话里试用：拖滑杆看两端有没有肉眼差别、开关门控、切工作区、滚列表、把侧栏拉宽。
+3. **维护者明确说「可以发了」之后**，才 bump 版本、提交、推 `v*` 标签。
+4. CI 的 `publish` job 走 OIDC trusted publishing，会自动带 SLSA provenance；
+   不需要长期 token（`NODE_AUTH_TOKEN` 只是兜底）。
+
+不要在别人还没看过的情况下连发补丁版本。
 
 ## CI
 

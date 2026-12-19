@@ -40,7 +40,7 @@ window.__ModuleLoader__.load({
     // instead. The static palette is theme-invariant, so the dark variant is
     // selected by the host's own body[data-ds-dark-theme] marker; both values
     // match what the host uses for the same theme's layer-1 / layer-2.
-        // chip 与它的 popover 都 portal 到 body，拿不到 .wg-panel 上的 --wg-*，
+    // chip 与它的 popover 都 portal 到 body，拿不到 .wg-panel 上的 --wg-*，
     // 所以同一套玻璃令牌（方案 A 的地板 + 釉层配方）在这里各定义一次。
     const CHIP_CSS = [
       // 表面配方（2026-11-17 晚·方案 C）：
@@ -59,6 +59,14 @@ window.__ModuleLoader__.load({
       // 现在只用宿主自己的层色令牌，玻璃效果由本插件自己实现。
       '.wg-chip{',
       '  --wg-base:var(--dsw-alias-bg-layer-2,#f6f8fa);',
+      // 间距令牌：全插件只允许这 6 档。2026-12-18 之前 CSS 里 4/5/6/8/10 五种值
+      // 混用，改一处间距要满文件找；现在改档位只动这里。
+      '  --wg-space-1:2px;',
+      '  --wg-space-2:4px;',
+      '  --wg-space-3:6px;',
+      '  --wg-space-4:8px;',
+      '  --wg-space-5:10px;',
+      '  --wg-space-6:12px;',
       // 0% 也不是全透明：留 15% 底色，否则压在高对比的对话内容上文字看不清。
       // 这是原设计 --we-readability-floor 的本意，只是不再依赖那个插件。
       '  --wg-alpha:calc(0.15 + var(--wg-surface-opacity,0.85) * 0.85);',
@@ -68,8 +76,9 @@ window.__ModuleLoader__.load({
       '  color:var(--dsw-alias-label-primary,#1b1b1c);',
       // 磨砂强度与浓度反比：越透越糊，100% 时 0px。写成 0px 而不是删规则，
       // 是为了避免滑到头时合成层突然消失造成的跳变。
-      '  -webkit-backdrop-filter:blur(calc((1 - var(--wg-surface-opacity, 0.85)) * 22px)) saturate(125%);',
-      '  backdrop-filter:blur(calc((1 - var(--wg-surface-opacity, 0.85)) * 22px)) saturate(125%);',
+      // 2026-12-19：磨砂半径跟「落盘值」--wg-raised-opacity 走，拖动期间不重算 blur（每帧重算整块磨砂是 chip 卡顿的头号开销）；没设过时退回实时值。
+      '  -webkit-backdrop-filter:blur(calc((1 - var(--wg-raised-opacity, var(--wg-surface-opacity, 0.85))) * 22px)) saturate(125%);',
+      '  backdrop-filter:blur(calc((1 - var(--wg-raised-opacity, var(--wg-surface-opacity, 0.85))) * 22px)) saturate(125%);',
       '}',
       // popover 的表面配方（方案 C）已并入下方 PANEL_CSS 的 .wg-popover,.wg-panel 规则，
       // 同一套颜色科学只写一遍；CHIP_CSS 与 PANEL_CSS 都在 apply 时无条件注入。
@@ -81,7 +90,7 @@ window.__ModuleLoader__.load({
       if (tag === null) {
         tag = document.createElement('style')
         tag.dataset.pluginCss = TAG
-        ;(document.head || document.documentElement).appendChild(tag)
+          ; (document.head || document.documentElement).appendChild(tag)
       }
       if (tag.textContent !== CHIP_CSS) tag.textContent = CHIP_CSS
       return tag
@@ -96,7 +105,7 @@ window.__ModuleLoader__.load({
     // each bundle with a coloured edge plus a text badge, so colour is never
     // the only signal. The static palette is theme-invariant; only the neutral
     // scale is re-picked per theme through the host's own dark marker.
-        // ── 表面与文字：与设置窗/侧栏**同一张玻璃配方**（2026-11-17 方案 A） ─────
+    // ── 表面与文字：与设置窗/侧栏**同一张玻璃配方**（2026-11-17 方案 A） ─────
     // 前身（方案②）是「--we-panel-color 实底 + --we-glass-alpha×0.45 染一层墙纸色」，
     // 但 --we-glass-alpha 的上限是 0.25（glass-layer.js：0.25 − glassAlpha/100×0.15，
     // 下限 0.10），乘 0.45 之后最透也只有 ~11% 着色 ⇒ 用户报「开关玻璃都没变化」。
@@ -116,95 +125,181 @@ window.__ModuleLoader__.load({
       // 面板在侧栏里，背后是宿主自己的不透明底色，模糊一块纯色没有意义，
       // 还白付合成开销 —— 所以 backdrop-filter 只给浮层（portal 到 body，
       // 背后是对话内容，那里才有真正的磨砂）。
+      // ── 层次（2026-12-19 重做）──────────────────────────────────────────────
+      // 之前面板是「近白底 + 近白卡片」：--wg-base 取 --dsw-alias-bg-layer-1
+      // （#f9fafb），卡片是 #fff，两者只差 1.5%，于是卡片只剩一条发丝线可辨。
+      // 用户原话：「像一张竹青色的纸上突兀地写了一堆字」。现在自己定一套中性
+      // 梯度 —— 面板底比卡片底暗一档（#eef0f3 vs #fff），卡片才有「浮起来」的
+      // 依据；深色主题另给一套，别把亮色梯度硬套进暗色。
       '.wg-popover,.wg-panel{',
-      '  --wg-base:var(--dsw-alias-bg-layer-1,#f9fafb);',
+      '  --wg-base:#eef0f3;',
+      '  --wg-line:rgba(16,24,40,.17);',
+      '  --wg-line-strong:rgba(16,24,40,.28);',
+      '  --wg-sunk:rgba(16,24,32,.05);',
+      '  --wg-space-1:2px;',
+      '  --wg-space-2:4px;',
+      '  --wg-space-3:6px;',
+      '  --wg-space-4:8px;',
+      '  --wg-space-5:10px;',
+      '  --wg-space-6:12px;',
       '  --wg-base-raised:var(--dsw-alias-bg-layer-3,#ffffff);',
       '  --wg-border:var(--dsw-alias-border-l2,rgba(128,128,128,.34));',
+      '  --wg-card-border:color-mix(in srgb,var(--wg-base-raised) 55%,var(--dsw-alias-label-tertiary,#8b9097));',
       '  --wg-alpha:calc(0.22 + var(--wg-surface-opacity,.85) * .78);',
-      '  --wg-alpha-raised:calc(0.30 + var(--wg-surface-opacity,.85) * .70);',
+      // 卡片 / 按钮等抬升表面与磨砂半径用落盘值；实时值只喂 --wg-alpha（主表面底色）。
+      '  --wg-alpha-raised:calc(0.30 + var(--wg-raised-opacity, var(--wg-surface-opacity,.85)) * .70);',
       '  --wg-bg:color-mix(in srgb,var(--wg-base) calc(var(--wg-alpha) * 100%),transparent);',
       '  --wg-bg-raised:color-mix(in srgb,var(--wg-base-raised) calc(var(--wg-alpha-raised) * 100%),transparent);',
       '  background:var(--wg-bg);',
       '  border:1px solid var(--wg-border);',
       '}',
-      '.wg-popover{--wg-border:var(--dsw-alias-border-l2,rgba(30,30,30,.16));-webkit-backdrop-filter:blur(calc((1 - var(--wg-surface-opacity, 0.85)) * 18px)) saturate(130%);backdrop-filter:blur(calc((1 - var(--wg-surface-opacity, 0.85)) * 18px)) saturate(130%)}',
+      '.wg-popover{--wg-border:var(--dsw-alias-border-l2,rgba(30,30,30,.16));-webkit-backdrop-filter:blur(calc((1 - var(--wg-raised-opacity, var(--wg-surface-opacity, 0.85))) * 18px)) saturate(130%);backdrop-filter:blur(calc((1 - var(--wg-raised-opacity, var(--wg-surface-opacity, 0.85))) * 18px)) saturate(130%)}',
       '.wg-panel{--wg-border:var(--dsw-alias-border-l2,rgba(128,128,128,.26));border-radius:10px}',
-      '.wg-wslist{display:flex;flex-direction:column;gap:4px}',
-      '.wg-ws{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:8px;border:1px solid transparent;background:transparent;cursor:pointer}',
+      'body[data-ds-dark-theme] .wg-popover,body[data-ds-dark-theme] .wg-panel{--wg-base:#15171b;--wg-line:rgba(255,255,255,.14);--wg-line-strong:rgba(255,255,255,.30);--wg-sunk:rgba(255,255,255,.06)}',
+      '.wg-wslist{display:flex;flex-direction:column;gap:var(--wg-space-2)}',
+      '.wg-ws{display:flex;align-items:center;gap:var(--wg-space-4);padding:5px var(--wg-space-4);border-radius:8px;border:1px solid transparent;background:transparent;cursor:pointer}',
       '.wg-ws:hover{background:color-mix(in srgb,var(--wg-bg) 76%,var(--dsw-alias-label-tertiary,#8b9097))}',
       '.wg-ws--on,.wg-ws--on:hover{background:color-mix(in srgb,var(--wg-bg) 56%,var(--dsw-alias-label-tertiary,#8b9097));border-color:var(--wg-border)}',
-      '.wg-wsbar{display:flex;align-items:center;gap:6px;flex-shrink:0}',
-      '.wg-wssel{flex:1 1 auto;min-width:0;font:inherit;font-size:12px;padding:4px 8px;border-radius:7px;border:1px solid var(--wg-border);background:var(--wg-bg-raised);color:var(--dsw-alias-label-primary,#1b1b1c);cursor:pointer}',
+      // 2026-12-19 第五轮：分区卡（.wg-sec）是唯一的外框。标题区 / 工作区 /
+      // 外观 / 工具栏各自成一张细边分区卡；工作区行不再自带第二层框。
+      '.wg-wsbar{display:flex;align-items:center;gap:var(--wg-space-3);flex-shrink:0}',
+      '.wg-wssel{flex:1 1 auto;min-width:0;font:inherit;font-size:13px;font-weight:600;padding:var(--wg-space-2) var(--wg-space-4);border-radius:8px;border:1px solid var(--wg-line);background:var(--wg-sunk);color:var(--dsw-alias-label-primary,#1b1b1c);cursor:pointer}',
+      '.wg-wssel:hover{border-color:var(--wg-line-strong)}',
       '.wg-wssel:focus{outline:none;border-color:var(--dsw-alias-border-l3,rgba(127,127,177,.34))}',
-      '.wg-details{background:var(--wg-bg-raised);border:1px solid var(--wg-border);border-left:3px solid rgba(128,128,128,.42);border-radius:9px;padding:6px 8px;flex-shrink:0}',
-      '.wg-details>summary{display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary,#61666b)}',
+      '.wg-details{background:var(--wg-bg-raised);border:1px solid var(--wg-line);border-radius:12px;padding:var(--wg-space-5) var(--wg-space-6);flex-shrink:0;box-sizing:border-box;box-shadow:0 1px 2px rgba(16,24,40,.05),0 10px 22px -18px rgba(16,24,40,.35)}',
+      '.wg-details>summary{display:flex;align-items:center;gap:var(--wg-space-4);cursor:pointer;list-style:none;font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary,#61666b)}',
       '.wg-details>summary::-webkit-details-marker{display:none}',
       '.wg-details>summary::before{content:"▸";font-size:10px;width:10px;flex-shrink:0;color:var(--dsw-alias-label-tertiary,#8b9097);transition:transform .12s ease} ',
       '.wg-details[open]>summary::before{transform:rotate(90deg)}',
-      '.wg-details-body{padding-top:6px}',
+      '.wg-details-body{padding-top:var(--wg-space-4)}',
       '.wg-ops{display:flex;flex-direction:column;flex-shrink:0}',
-      '.wg-card{background:var(--wg-bg-raised);border:1px solid var(--wg-border);border-left:3px solid rgba(128,128,128,.42);border-radius:9px}',
-      '.wg-card--official{border-left-color:var(--dsw-static-green-500,#22c55e)}',
-      '.wg-card--community{border-left-color:var(--dsw-static-violet-600,#7c3aed)}',
-      '.wg-card--internal{border-left-color:rgba(128,128,128,.42)}',
-      'body[data-ds-dark-theme] .wg-card--official{border-left-color:var(--dsw-static-green-500,#22c55e)}',
-      'body[data-ds-dark-theme] .wg-card--community{border-left-color:var(--dsw-static-violet-600,#7c3aed)}',
-      'body[data-ds-dark-theme] .wg-card--internal{border-left-color:rgba(255,255,255,.30)}',
-      '.wg-src{font-size:10px;padding:1px 6px;border-radius:999px;white-space:nowrap;border:1px solid transparent}',
-      '.wg-src--official{color:var(--dsw-static-green-900,#233c2c);background:var(--dsw-static-green-100,#e6faed)}',
-      'body[data-ds-dark-theme] .wg-src--official{color:var(--dsw-static-green-400,#4ed17e);background:var(--dsw-static-green-900,#233c2c)}',
-      '.wg-src--community{color:var(--dsw-static-violet-600,#7c3aed);background:rgba(124,58,237,.10)}',
-      'body[data-ds-dark-theme] .wg-src--community{color:var(--dsw-static-violet-400,#a78bfa);background:rgba(124,58,237,.22)}',
-      '.wg-src--internal{color:var(--dsw-alias-label-tertiary,#757a81);background:color-mix(in srgb,var(--dsw-alias-label-tertiary,#8b9097) 18%,transparent)}',
-      '.wg-pill{font-size:10px;padding:1px 6px;border-radius:999px;white-space:nowrap;color:var(--dsw-alias-label-tertiary,#757a81);background:color-mix(in srgb,var(--dsw-alias-label-tertiary,#8b9097) 18%,transparent);border:1px solid var(--wg-border)}',
+      // 分区卡 + 瀑布流分栏（2026-12-19 第五轮）。.wg-sec 给标题 / 工作区 / 外观 /
+      // 工具栏统一的外框（白底、1px 细边、12px 圆角、一层很浅的投影）；名字里
+      // 刻意避开 .wg-card，避免和条目卡互相套娃。
+      '.wg-sec{background:var(--wg-bg-raised);border:1px solid var(--wg-line);border-radius:12px;padding:var(--wg-space-5) var(--wg-space-6);box-sizing:border-box;flex-shrink:0;box-shadow:0 1px 2px rgba(16,24,40,.05),0 10px 22px -18px rgba(16,24,40,.35)}',
+      'body[data-ds-dark-theme] .wg-sec,body[data-ds-dark-theme] .wg-details{box-shadow:0 1px 2px rgba(0,0,0,.35),0 10px 22px -18px rgba(0,0,0,.6)}',
+      '.wg-hero{display:flex;flex-direction:column;gap:var(--wg-space-1)}',
+      '.wg-wscard{display:flex;flex-direction:column;gap:var(--wg-space-3);border-left:3px solid var(--wg-ws-accent,var(--wg-line-strong))}',
+      '.wg-sec-head{display:flex;align-items:center;gap:var(--wg-space-3)}',
+      '.wg-sec-title{font-size:11px;font-weight:600;letter-spacing:.04em;color:var(--dsw-alias-label-tertiary,#757a81)}',
+      '.wg-grid{display:flex;align-items:flex-start;gap:var(--wg-space-4);width:100%;box-sizing:border-box}',
+      '.wg-col{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:var(--wg-space-4)}',
+      // 2026-12-19 第三轮：上一版把左侧色条删了，理由是「没有边界时它是唯一可见的
+      // 东西」。但删掉之后卡片彻底失去来源辨识度 —— 用户：「社区的还是官方的都用灰
+      // 色底色，而且还没有卡片细框，是单个插件、技能还是说多个一组根本看不明白」。
+      // 结论：色条要留，但必须和「真正的描边 + 投影」同时存在，否则它就是唯一线索。
+      // 现在每张卡左边一条 3px 来源色条（社区紫 / 官方琥珀 / 内置蓝），配 1px 实边
+      // 和一层投影；多条目组再叠一层同色淡洗，一眼看出「这是一组而不是一条」。
+      '.wg-card{background:var(--wg-bg-raised);border:1px solid var(--wg-line);border-left:3px solid var(--wg-accent,var(--wg-line-strong));border-radius:10px;box-shadow:0 1px 2px rgba(16,24,40,.06),0 8px 18px -10px rgba(16,24,40,.30)}',
+      // 2026-12-19 第五轮（用户 m03284）：第四轮的固定 116px 高度在 380px 的 chip
+      // 浮层里把卡片撑出一截空白；展开的组卡又靠 grid-column:1/-1 独占整行。
+      // 现在卡片高度交还给内容（描述仍固定两行），组卡展开只把所在的一列往
+      // 下推 —— 见 PluginCards 的瀑布流分栏，不再牵连同排邻居、不再占整行。
+      // 
+      // 卡片本身仍保留 1px 描边 + 3px 来源色条 + 浅投影。
+      '.wg-card--plugin{display:flex;flex-direction:column;transition:border-color .12s ease,box-shadow .12s ease}',
+      '.wg-card--open{border-color:var(--wg-line-strong)}',
+      '.wg-card--plugin:hover{border-color:var(--wg-line-strong);box-shadow:0 1px 2px rgba(16,24,40,.06),0 8px 20px -10px rgba(16,24,40,.28)}',
+      '.wg-card--community{--wg-accent:#7c3aed}',
+      '.wg-card--official{--wg-accent:#b45309}',
+      '.wg-card--internal{--wg-accent:#2563eb}',
+      'body[data-ds-dark-theme] .wg-card--community{--wg-accent:#a78bfa}',
+      'body[data-ds-dark-theme] .wg-card--official{--wg-accent:#f0b45c}',
+      'body[data-ds-dark-theme] .wg-card--internal{--wg-accent:#60a5fa}',
+      'body[data-ds-dark-theme] .wg-card{box-shadow:0 1px 2px rgba(0,0,0,.4),0 6px 16px -8px rgba(0,0,0,.6)}',
+      // 多条目组：右上角一枚实心来源色「组」角标 + 顶部同色淡洗。以前组卡和单条目卡
+      // 只靠底部一枚「3 个条目」灰药丸区分，用户看不出来。角标是形状级差异，
+      // 不用读字就能分辨。
+      '.wg-card--group{position:relative;background-image:linear-gradient(180deg,color-mix(in srgb,var(--wg-accent) 9%,transparent),transparent 62%)}',
+      '.wg-card--group::before{content:attr(data-badge);position:absolute;top:-1px;right:-1px;font-size:9px;line-height:1;padding:2px 5px;border-radius:0 9px 0 8px;background:var(--wg-accent);color:#fff;font-weight:600;letter-spacing:.04em}',
+      'body[data-ds-dark-theme] .wg-card--group::before{color:#0d1117}',
+      '.wg-src{font-size:10px;padding:1px var(--wg-space-3);border-radius:999px;white-space:nowrap;border:1px solid transparent;font-weight:500}',
+      // 官方以前是绿色 —— 和「已加载」的绿色药丸撞色，两件事在图上分不出来。
+      // 改成琥珀，和紫（社区）、蓝（内置）构成三段清晰的色相环。
+      '.wg-src--official{color:#8a5a12;background:rgba(180,83,9,.13);border-color:rgba(180,83,9,.26)}',
+      'body[data-ds-dark-theme] .wg-src--official{color:#f5c67a;background:rgba(180,83,9,.26);border-color:rgba(245,198,122,.24)}',
+      '.wg-src--community{color:#6d28d9;background:rgba(124,58,237,.12);border-color:rgba(124,58,237,.26)}',
+      'body[data-ds-dark-theme] .wg-src--community{color:#c4b5fd;background:rgba(124,58,237,.26);border-color:rgba(196,181,253,.24)}',
+      '.wg-src--internal{color:#1d4ed8;background:rgba(37,99,235,.10);border-color:rgba(37,99,235,.24)}',
+      'body[data-ds-dark-theme] .wg-src--internal{color:#93c5fd;background:rgba(37,99,235,.24);border-color:rgba(147,197,253,.22)}',
+      '.wg-pill{font-size:10px;padding:1px var(--wg-space-3);border-radius:999px;white-space:nowrap;color:var(--dsw-alias-label-tertiary,#757a81);background:color-mix(in srgb,var(--dsw-alias-label-tertiary,#8b9097) 18%,transparent);border:1px solid var(--wg-border)}',
       '.wg-pill--on{color:var(--dsw-static-green-900,#233c2c);background:var(--dsw-static-green-100,#e6faed);border-color:transparent}',
+      '.wg-pill--src{max-width:110px;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}',
       'body[data-ds-dark-theme] .wg-pill--on{color:var(--dsw-static-green-400,#4ed17e);background:var(--dsw-static-green-900,#233c2c)}',
       '.wg-hint{font-size:11px;line-height:1.5;color:var(--dsw-alias-label-tertiary,#757a81)}',
-      '.wg-banner{font-size:12px;padding:6px 8px;border-radius:7px;flex-shrink:0;background:color-mix(in srgb,var(--wg-bg) 78%,var(--dsw-alias-label-tertiary,#8b9097));border:1px solid var(--wg-border)}',
+      '.wg-banner{font-size:12px;padding:var(--wg-space-3) var(--wg-space-4);border-radius:7px;flex-shrink:0;background:color-mix(in srgb,var(--wg-bg) 78%,var(--dsw-alias-label-tertiary,#8b9097));border:1px solid var(--wg-border)}',
       '.wg-banner--error{color:var(--dsw-static-red-600,#b43a3a);background:var(--dsw-static-red-100,#fdecec);border-color:rgba(180,58,58,.34)}',
       'body[data-ds-dark-theme] .wg-banner--error{color:var(--dsw-static-red-400,#f87171);background:var(--dsw-static-red-900,#3a1c1c);border-color:rgba(248,113,113,.34)}',
       '.wg-banner--ok{color:var(--dsw-static-green-900,#233c2c);background:var(--dsw-static-green-100,#e6faed);border-color:rgba(35,60,44,.34)}',
       'body[data-ds-dark-theme] .wg-banner--ok{color:var(--dsw-static-green-400,#4ed17e);background:var(--dsw-static-green-900,#233c2c)}',
-      '.wg-seg{display:inline-flex;padding:2px;gap:2px;border-radius:8px;flex-shrink:0;background:color-mix(in srgb,var(--wg-bg) 72%,var(--dsw-alias-label-tertiary,#8b9097));border:1px solid var(--wg-border)}',
-      '.wg-seg-btn{font-size:11px;padding:2px 8px;border-radius:6px;border:1px solid transparent;background:transparent;color:var(--dsw-alias-label-secondary,#6b7280);cursor:pointer}',
+      '.wg-seg{display:inline-flex;padding:var(--wg-space-1);gap:var(--wg-space-1);border-radius:8px;flex-shrink:0;background:color-mix(in srgb,var(--wg-bg) 72%,var(--dsw-alias-label-tertiary,#8b9097));border:1px solid var(--wg-border)}',
+      '.wg-seg-btn{font-size:11px;padding:var(--wg-space-1) var(--wg-space-4);border-radius:6px;border:1px solid transparent;background:transparent;color:var(--dsw-alias-label-secondary,#6b7280);cursor:pointer}',
       '.wg-seg-btn--on{background:var(--wg-bg-raised);color:var(--dsw-alias-label-primary,#1b1b1c);font-weight:500;box-shadow:0 1px 2px rgba(0,0,0,.14)}',
-      '.wg-btn{font-size:12px;padding:4px 10px;border-radius:7px;cursor:pointer;flex-shrink:0;background:var(--wg-bg-raised);border:1px solid var(--wg-border);color:var(--dsw-alias-label-primary,#1b1b1c)}',
+      '.wg-btn{font-size:12px;padding:var(--wg-space-2) var(--wg-space-5);border-radius:7px;cursor:pointer;flex-shrink:0;background:var(--wg-bg-raised);border:1px solid var(--wg-border);color:var(--dsw-alias-label-primary,#1b1b1c)}',
       '.wg-btn--primary{background:var(--dsw-static-green-500,#22c55e);border-color:transparent;color:#ffffff}',
       'body[data-ds-dark-theme] .wg-btn--primary{background:var(--dsw-static-green-500,#22c55e);color:#08130c}',
+      // 按钮分级：以前一排 5 个按钮全是同一种「浅底 + 细边 + 主色文字」，
+      // 「保存并应用」是唯一有后果的动作，却和「清空」长得一样。现在只有主
+      // 动作是实心绿，其余退成幽灵按钮，破坏性的（停止门控）单独给红色文字。
+      '.wg-btn:hover:not(:disabled){border-color:var(--wg-line-strong)}',
+      '.wg-btn:disabled{opacity:.5;cursor:default}',
+      '.wg-btn--ghost{background:transparent;border-color:transparent;color:var(--dsw-alias-label-secondary,#61666b)}',
+      '.wg-btn--ghost:hover:not(:disabled){background:var(--wg-sunk);border-color:var(--wg-line)}',
+      '.wg-btn--danger{color:var(--dsw-static-red-600,#dc2626)}',
       '.wg-name{font-weight:500;color:var(--dsw-alias-label-primary,#1b1b1c);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.wg-mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;font-size:11px;color:var(--dsw-alias-label-tertiary,#757a81);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.wg-title{font-weight:600;font-size:15px;color:var(--dsw-alias-label-primary,#1b1b1c)}',
       '.wg-subtitle{color:var(--dsw-alias-label-secondary,#757a81);font-size:12px;line-height:1.5;flex-shrink:0}',
-      '.wg-section{font-size:12px;font-weight:600;margin:10px 0 4px;flex-shrink:0;color:var(--dsw-alias-label-secondary,#61666b)}',
-      '.wg-card-title{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary,#1b1b1c);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-      '.wg-card-desc{font-size:11px;line-height:1.35;color:var(--dsw-alias-label-tertiary,#757a81);margin-top:2px}',
-      '.wg-card-head{display:flex;align-items:center;gap:8px}',
-      '.wg-card-meta{display:flex;align-items:center;gap:6px;margin-top:3px;flex-wrap:wrap}',
-      '.wg-entry{display:flex;align-items:center;gap:8px;padding:4px 0;border-top:1px solid var(--wg-border)}',
+      // 2026-12-19：本插件自己的版本号（由 host 从 package.json 读入 /state.pluginVersion），面板标题与 chip 浮层标题共用。
+      '.wg-ver{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;font-size:10px;font-weight:500;line-height:16px;padding:0 6px;border-radius:999px;white-space:nowrap;flex-shrink:0;color:var(--dsw-alias-label-secondary,#61666b);background:var(--wg-sunk);border:1px solid var(--wg-line)}',
+      '.wg-section{font-size:12px;font-weight:600;margin:var(--wg-space-5) 0 var(--wg-space-2);flex-shrink:0;color:var(--dsw-alias-label-secondary,#61666b)}',
+      '.wg-card-title{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;font-size:12px;font-weight:600;letter-spacing:-.01em;color:var(--dsw-alias-label-primary,#1b1b1c);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.wg-card-desc{font-size:11.5px;line-height:1.5;height:34.5px;color:var(--dsw-alias-label-tertiary,#757a81);margin-top:var(--wg-space-2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}',
+      '.wg-card-head{display:flex;align-items:flex-start;gap:var(--wg-space-4)}',
+      '.wg-card-head>input[type=checkbox]{margin:3px 0 0;accent-color:var(--dsw-static-green-500,#22c55e);width:14px;height:14px;flex-shrink:0;cursor:pointer}',
+      // 标签行上方加一条发丝线，把「信息区」和「状态区」分开。以前卡片底部是
+      // 一大块空白加一排小药丸，看起来像没写完（预览判读：「标题与描述集中在
+      // 顶部、标签贴底，中间留白较大」）。
+      '.wg-card-meta{display:flex;align-items:center;gap:var(--wg-space-2);margin-top:var(--wg-space-3);padding-top:var(--wg-space-2);border-top:1px solid var(--wg-line);flex-wrap:wrap}',
+      // 类型标签：以前每张卡只有「来源 + 版本 + 状态」，读者得靠包名前缀猜这是
+      // 插件还是技能。现在加一枚带边框的类型标签，和来源色、状态色并排。
+      '.wg-tag{font-size:9.5px;line-height:1.4;padding:0 var(--wg-space-2);border-radius:4px;letter-spacing:.06em;text-transform:uppercase;font-weight:600;color:var(--dsw-alias-label-secondary,#61666b);background:transparent;border:1px solid var(--wg-line-strong)}',
+      '.wg-entry{display:flex;align-items:center;gap:var(--wg-space-4);padding:var(--wg-space-3) 0 0}',
+      '.wg-entry>input[type=checkbox]{accent-color:var(--dsw-static-green-500,#22c55e);width:13px;height:13px;flex-shrink:0;cursor:pointer}',
       '.wg-entry-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.wg-chevron{font-size:10px;color:var(--dsw-alias-label-tertiary,#8b9097);width:12px;text-align:center;flex-shrink:0}',
       '.wg-grow{flex:1;min-width:0}',
-      '.wg-switch{flex-shrink:0;margin-top:2px;width:30px;height:16px;border-radius:8px;border:none;padding:0;cursor:pointer;background:color-mix(in srgb,var(--dsw-alias-label-tertiary,#8b9097) 42%,transparent)}',
+      '.wg-switch{flex-shrink:0;margin-top:var(--wg-space-1);width:30px;height:16px;border-radius:8px;border:none;padding:0;cursor:pointer;background:color-mix(in srgb,var(--dsw-alias-label-tertiary,#8b9097) 42%,transparent)}',
       '.wg-switch--on{background:var(--dsw-static-green-500,#22c55e)}',
-      '.wg-switch__thumb{display:block;width:12px;height:12px;border-radius:6px;background:#ffffff;margin-left:2px;transform:translateX(0);transition:transform .12s ease}',
+      '.wg-switch__thumb{display:block;width:12px;height:12px;border-radius:6px;background:#ffffff;margin-left:var(--wg-space-1);transform:translateX(0);transition:transform .12s ease}',
       '.wg-switch--on .wg-switch__thumb{transform:translateX(14px)}',
-      '.wg-diag{margin-top:10px;flex-shrink:0}',
-      '.wg-diag-body{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;font-size:10px;color:var(--dsw-alias-label-tertiary,#757a81);white-space:pre-wrap;word-break:break-word;margin-top:4px}',
-      '.wg-range{display:flex;align-items:center;gap:8px;margin-top:8px}',
+      // 2026-12-18：去掉这里自带的 margin-top:10px。容器已统一用 gap，
+      // 留着会让「诊断信息」这一行的上间距变成 8+10=18，比周围都大 —— 正是用户
+      // 说的「纵向间距不统一」。间距只由父容器的 gap 决定。
+      '.wg-diag{align-self:flex-start;flex-shrink:0;border:1px solid var(--wg-line);border-radius:8px;padding:var(--wg-space-2) var(--wg-space-4);background:var(--wg-sunk)}',
+      '.wg-diag-body{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;font-size:10px;color:var(--dsw-alias-label-tertiary,#757a81);white-space:pre-wrap;word-break:break-word;margin-top:var(--wg-space-2)}',
+      '.wg-range{display:flex;align-items:center;gap:var(--wg-space-4);margin-top:var(--wg-space-4)}',
       '.wg-range input{flex:1;min-width:0;cursor:pointer;accent-color:var(--dsw-static-green-500,#22c55e)}',
       '.wg-range-val{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;font-size:11px;color:var(--dsw-alias-label-secondary,#61666b);min-width:40px;text-align:right;font-variant-numeric:tabular-nums}',
       // 2026-12-18：预览改成 flex 换行，chip 不再绝对定位压在正文上（长工作区名会盖住文字）。
-      '.wg-preview{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 10px;margin-top:8px;padding:8px 10px;border-radius:8px;border:1px dashed var(--wg-border);background:color-mix(in srgb,var(--wg-bg) 58%,var(--dsw-alias-label-tertiary,#8b9097))}',
+      // 外观卡里的预览区是唯一「拖动中也要看到卡片变透」的地方：把 raised 的 alpha 改回实时值（只在预览区这一小块重绘）。
+      '.wg-preview{--wg-alpha-raised:calc(0.30 + var(--wg-surface-opacity,.85) * .70);display:flex;flex-wrap:wrap;align-items:flex-start;gap:var(--wg-space-3) var(--wg-space-5);margin-top:var(--wg-space-4);padding:var(--wg-space-4) var(--wg-space-5);border-radius:8px;border:1px dashed var(--wg-border);background:color-mix(in srgb,var(--wg-bg) 58%,var(--dsw-alias-label-tertiary,#8b9097))}',
       '.wg-preview-copy{flex:1 1 150px;min-width:0;font-size:12px;line-height:1.55;color:var(--dsw-alias-label-secondary,#757a81)}',
-      '.wg-preview-copy p{margin:2px 0}',
+      '.wg-preview-copy p{margin:var(--wg-space-1) 0}',
       // chip 在 S.chip 里写死 maxWidth:280（内联样式，类选择器盖不掉），窄面板下会溢出，
       // 所以这里给 chip 补 min-width:0 让 flex 收缩，文字交给 chipText 的省略号。
       '.wg-preview-chipwrap{display:flex;flex:1 1 auto;min-width:0;max-width:100%}',
       '.wg-preview-chipwrap>.wg-chip{min-width:0;flex:0 1 auto}',
-      '.wg-preview-rows{flex:1 1 100%;display:flex;flex-direction:column;gap:4px;margin-top:2px}',
-      '.wg-search{flex:1 1 140px;min-width:0;box-sizing:border-box;font:inherit;font-size:12px;line-height:1.4;padding:3px 8px;border-radius:7px;border:1px solid var(--wg-border);background:var(--wg-bg-raised);color:inherit;outline:none}',
+      '.wg-preview-rows{flex:1 1 100%;display:flex;flex-direction:column;gap:var(--wg-space-2);margin-top:var(--wg-space-1)}',
+      '.wg-search{flex:1 1 140px;min-width:0;box-sizing:border-box;font:inherit;font-size:12px;line-height:1.4;padding:3px var(--wg-space-4);border-radius:7px;border:1px solid var(--wg-border);background:var(--wg-bg-raised);color:inherit;outline:none}',
       '.wg-search:focus{border-color:var(--dsw-alias-border-l3,rgba(127,127,177,.34))}',
       '.wg-search::placeholder{color:var(--dsw-alias-label-tertiary,#8b9097)}',
+      // 控件带：页签 / 搜索 / 筛选过去直接摆在白底上，和下面的说明文字、上面的
+      // 标题同级同重，读者分不清哪一行是「能点的东西」。给它们一条下沉的浅色
+      // 底 + 细边，控件就自成一区，说明文字才退回背景。
+      '.wg-toolbar{display:flex;align-items:center;gap:var(--wg-space-3);flex-wrap:wrap;padding:var(--wg-space-2) var(--wg-space-3);border-radius:10px;background:var(--wg-sunk);border:1px solid var(--wg-line)}',
+      '.wg-hint--row{display:flex;flex-wrap:wrap;gap:var(--wg-space-2);align-items:baseline}',
+      '.wg-hint--row>span+span::before{content:"·";margin-right:var(--wg-space-2);opacity:.6}',
     ].join('\n')
     const ensurePanelCss = () => {
       if (typeof document === 'undefined') return null
@@ -213,7 +308,7 @@ window.__ModuleLoader__.load({
       if (tag === null) {
         tag = document.createElement('style')
         tag.dataset.pluginCss = TAG
-        ;(document.head || document.documentElement).appendChild(tag)
+          ; (document.head || document.documentElement).appendChild(tag)
       }
       if (tag.textContent !== PANEL_CSS) tag.textContent = PANEL_CSS
       return tag
@@ -228,20 +323,70 @@ window.__ModuleLoader__.load({
       if (!Number.isFinite(n)) return DEFAULT_SURFACE_OPACITY
       return Math.min(100, Math.max(0, Math.round(n)))
     }
-    const applySurfaceOpacity = (value) => {
+    // 2026-12-19 第六轮（chip 拖杆仍卡顿）。以前每个 input 事件都写
+    // document.documentElement 的 --wg-surface-opacity：整份宿主 DOM 的自定义属性
+    // 继承失效重算；同时 .wg-popover 的 backdrop-filter 半径跟着浓度变（每帧重新
+    // 磨砂整块浮层），20 多张卡片的底色也跟着变 —— 三件最贵的事每帧一起做。
+    // 现在拆成两个变量，而且只写到本插件自己的根节点上（不再碰 documentElement）：
+    //   --wg-surface-opacity  实时值：只驱动浮层/面板自己的底色 α 与预览区
+    //   --wg-raised-opacity   落盘值：驱动卡片等抬升表面的底色 α 与磨砂半径，
+    //                         拖动期间保持不动，松手/失焦提交时才更新
+    const OPACITY_ROOTS = '.wg-chip, .wg-popover, .wg-panel'
+    const setOpacityVar = (name, value) => {
       if (typeof document === 'undefined') return
-      document.documentElement.style.setProperty('--wg-surface-opacity', String(clampOpacity(value) / 100))
+      const roots = document.querySelectorAll(OPACITY_ROOTS)
+      for (let i = 0; i < roots.length; i += 1) {
+        if (roots[i].style.getPropertyValue(name) !== value) roots[i].style.setProperty(name, value)
+      }
     }
-    // 拖杆时只写 CSS 变量 + 标签文本，不碰 React state。
-    // 面板里挂着 20+ 张卡片，setState 一次就是整棵树 reconciliation；
-    // 一次拖动会连发几十个 input 事件 —— 这是「拉滑杆掉帧」的主因。
-    // 标签统一用 data-wg-op 标记，侧栏面板与 chip 浮层两处一起更新。
-    const paintOpacity = (value) => {
-      const n = clampOpacity(value)
-      applySurfaceOpacity(n)
-      if (typeof document === 'undefined') return n
+    const writeOpacityLabels = (n) => {
+      if (typeof document === 'undefined') return
       const nodes = document.querySelectorAll('[data-wg-op]')
       for (let i = 0; i < nodes.length; i += 1) nodes[i].textContent = String(n) + '%'
+    }
+    // 最近一次落盘的浓度。新挂载的面板/浮层用它做 useState 初值，避免闪一下 85%。
+    let committedOpacity = DEFAULT_SURFACE_OPACITY
+    let previewFrame = 0
+    let previewPending = null
+    const initialSurfaceOpacity = () => committedOpacity
+    // 提交态：两个变量一起写（新开的浮层/面板挂载后由 effect 调一次）。
+    const applySurfaceOpacity = (value) => {
+      const n = clampOpacity(value)
+      committedOpacity = n
+      previewPending = null
+      if (previewFrame && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(previewFrame)
+      previewFrame = 0
+      setOpacityVar('--wg-surface-opacity', String(n / 100))
+      setOpacityVar('--wg-raised-opacity', String(n / 100))
+      writeOpacityLabels(n)
+      return n
+    }
+    // 拖动预览态：只改主表面的 α；卡片（--wg-raised-opacity）与磨砂半径都不动。
+    const applyPreviewOpacity = (value) => {
+      const n = clampOpacity(value)
+      setOpacityVar('--wg-surface-opacity', String(n / 100))
+      return n
+    }
+    // 拖杆时只写 CSS 变量 + 标签文本，不碰 React state；同一帧内的多次 input 合并成一次。
+    const paintOpacity = (value) => {
+      const n = clampOpacity(value)
+      previewPending = n
+      if (typeof document === 'undefined') return n
+      if (typeof requestAnimationFrame !== 'function') {
+        applyPreviewOpacity(n)
+        writeOpacityLabels(n)
+        return n
+      }
+      if (!previewFrame) {
+        previewFrame = requestAnimationFrame(function () {
+          previewFrame = 0
+          if (previewPending === null) return
+          const next = previewPending
+          previewPending = null
+          applyPreviewOpacity(next)
+          writeOpacityLabels(next)
+        })
+      }
       return n
     }
     // React throws #31 ("Objects are not valid as a React child") when a plain
@@ -295,12 +440,14 @@ window.__ModuleLoader__.load({
         'meta.description': 'Per-workspace plugin and skill inventory.',
         'entry.label': 'Workspace Isolate',
         'title': 'Workspace Isolate',
-        'subtitle': 'Plugins and skills visible to each workspace.',
+        'subtitle': 'Every workspace lists its own plugins and skills, in the sidebar panel and in the chip.',
         'workspace': 'Workspace',
         'path': 'Path',
         'status': 'Status',
         'armed': 'Gated',
+        'unarmed': 'Not gated',
         'tab.plugins': 'Plugins',
+        'kind.plugin': 'Plugin',
         'tab.skills': 'Skills',
         'filter.all': 'All',
         'filter.community': 'Community',
@@ -314,6 +461,7 @@ window.__ModuleLoader__.load({
         'badge.official': 'official',
         'badge.community': 'community',
         'badge.internal': 'internal',
+        'badge.group': 'group',
         'col.name': 'Name',
         'col.state': 'State',
         'col.entries': 'Entries',
@@ -322,19 +470,19 @@ window.__ModuleLoader__.load({
         'action.save': 'Save and apply',
         'action.capture': 'Capture current',
         'action.clear': 'Clear',
-'action.refresh': 'Refresh',
-      'action.apply': 'Re-apply',
-'action.arm': 'Gate this workspace',
+        'action.refresh': 'Refresh',
+        'action.apply': 'Re-apply',
+        'action.arm': 'Gate this workspace',
         'action.unarm': 'Stop gating',
         'action.all.on': 'Enable all',
         'appearance': 'Appearance',
         'appearance.opacity': 'Surface opacity',
         'appearance.opacity.hint':
-          'How opaque the panel, chip and popover sit over the wallpaper glass. Lower values let the wallpaper show through, and the text then competes with whatever is behind it; 100 is fully solid.',
+          'How opaque the panel, chip and popover sit over the wallpaper, with a frosted-glass effect of their own. Lower values let the wallpaper show through, and the text then competes with the DSH content behind it; 100 is fully opaque.',
         'appearance.preview': 'Preview',
         'appearance.preview.copy':
-          'The chip lives in the conversation header, directly on top of the message text. Drag the slider and see how far the surface can go before this label stops being readable.',
-        'appearance.preview.hint': 'Below the slider: the chip over sample text, then the first official and community plugin cards as they really render.',
+          'The chip sits in the conversation header, right on top of the message text. Drag the slider to see how far the surface can go while this line stays readable.',
+        'appearance.preview.hint': 'Everything above is a preview: plugins from different sources render differently, and the cards shown are plugin cards as an example.',
         'action.all.off': 'Disable all',
         'state.loaded': 'loaded',
         'state.disabled': 'off',
@@ -373,6 +521,12 @@ window.__ModuleLoader__.load({
         'chip.follow.off.done': 'Follow stopped.',
         'chip.follow.hint': 'Applies this workspace switches whenever the current workspace changes.',
         'diag.title': 'Diagnostics',
+        'diag.doctor': 'Self-check',
+        'diag.doctor.ok': 'No disagreement between state file, held switches and loader.',
+        'diag.doctor.armed': 'armed workspace',
+        'diag.doctor.policy': 'policy',
+        'diag.doctor.applied': 'held',
+        'diag.doctor.entries': 'loader entries',
         'diag.main': 'main slot rows',
         'diag.live': 'live rows',
         'diag.crash': 'last crash',
@@ -395,12 +549,14 @@ window.__ModuleLoader__.load({
         'meta.description': '按工作区查看插件与技能，并可按工作区关闭插件。',
         'entry.label': '工作区隔离',
         'title': '工作区隔离',
-        'subtitle': '每个工作区能看到哪些插件与技能。',
+        'subtitle': '每个工作区均能在侧边栏界面或chip中看到对应的插件与技能。',
         'workspace': '工作区',
         'path': '路径',
         'status': '状态',
         'armed': '门控中',
+        'unarmed': '未门控',
         'tab.plugins': '插件',
+        'kind.plugin': '插件',
         'tab.skills': '技能',
         'filter.all': '全部',
         'filter.community': '社区',
@@ -414,6 +570,7 @@ window.__ModuleLoader__.load({
         'badge.official': '官方',
         'badge.community': '社区',
         'badge.internal': '内部',
+        'badge.group': '组',
         'col.name': '名称',
         'col.state': '状态',
         'col.entries': '条目',
@@ -422,18 +579,18 @@ window.__ModuleLoader__.load({
         'action.save': '保存并应用',
         'action.capture': '捕获当前状态',
         'action.clear': '清空',
-'action.refresh': '刷新',
-      'action.apply': '重新应用',
-'action.arm': '对本工作区启用门控',
+        'action.refresh': '刷新',
+        'action.apply': '重新应用',
+        'action.arm': '对本工作区启用门控',
         'action.unarm': '停止门控',
         'action.all.on': '全部开启',
         'appearance': '外观',
         'appearance.opacity': '表面不透明度',
-        'appearance.opacity.hint': '本插件的面板、chip 与浮层压在壁纸玻璃上的不透明度。拉低会透出壁纸，文字就要和背后的内容抢对比度；100 为完全不透。',
+        'appearance.opacity.hint': '插件面板、chip 与浮层压在壁纸上，并适配一个磨砂玻璃效果，防止拉低会透出壁纸，文字与DSH内容抢显示；100%为完全不透明。',
         'appearance.preview': '预览',
         'appearance.preview.copy':
-          'chip 位于对话头部，直接压在消息正文上。拖动滑杆，看表面能透到什么程度而这一行字仍然可读。',
-        'appearance.preview.hint': '滑杆下方：chip 压在示例正文上，以及当前真实 loader 里的第一个官方 / 社区插件卡片。',
+          'Chip位于对话头部，直接压在消息正文上。你可以通过拖动滑杆看效果程度，这一行字应该清晰可读。',
+        'appearance.preview.hint': '以上内容为预览效果，不同来源的插件会显示出不同的样式，当前展示以插件卡片为例',
         'action.all.off': '全部关闭',
         'state.loaded': '已加载',
         'state.disabled': '已关闭',
@@ -471,6 +628,12 @@ window.__ModuleLoader__.load({
         'chip.follow.off.done': '已停止跟随。',
         'chip.follow.hint': '切换工作区时自动套用该工作区的插件开关。',
         'diag.title': '诊断信息',
+        'diag.doctor': '自检',
+        'diag.doctor.ok': '状态文件、已持有的开关与 loader 三者一致。',
+        'diag.doctor.armed': '门控工作区',
+        'diag.doctor.policy': '策略',
+        'diag.doctor.applied': '已持有',
+        'diag.doctor.entries': 'loader 条目',
         'diag.main': 'main 槽位条目',
         'diag.live': '生效条目',
         'diag.crash': '最近崩溃',
@@ -526,24 +689,24 @@ window.__ModuleLoader__.load({
     }
 
     const S = {
-      root: { display: 'flex', flexDirection: 'column', flex: '1 1 auto', minHeight: 0, gap: 8, padding: 12, boxSizing: 'border-box', fontSize: 13, color: C.fg, overflow: 'hidden' },
-      header: { display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 },
+      root: { display: 'flex', flexDirection: 'column', flex: '1 1 auto', minHeight: 0, gap: 'var(--wg-space-4, 8px)', padding: 12, boxSizing: 'border-box', fontSize: 13, color: C.fg, overflow: 'hidden' },
+      header: { display: 'flex', alignItems: 'center', gap: 'var(--wg-space-4, 8px)', flexShrink: 0 },
       title: { fontWeight: 600, fontSize: 15 },
       grow: { flex: 1, minWidth: 0 },
       subtitle: { color: C.fgMuted, fontSize: 12, lineHeight: 1.5, flexShrink: 0 },
       card: { borderRadius: 10, padding: 10 },
-      row: { display: 'flex', alignItems: 'center', gap: 8, padding: '5px 0', borderBottom: '1px solid ' + C.border },
-      rowLast: { display: 'flex', alignItems: 'center', gap: 8, padding: '5px 0' },
+      row: { display: 'flex', alignItems: 'center', gap: 'var(--wg-space-4, 8px)', padding: '5px 0', borderBottom: '1px solid ' + C.border },
+      rowLast: { display: 'flex', alignItems: 'center', gap: 'var(--wg-space-4, 8px)', padding: '5px 0' },
       name: { fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
       mono: { fontFamily: C.mono, fontSize: 11, color: C.fgMuted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
       pill: { fontSize: 10, padding: '1px 6px', borderRadius: 999, whiteSpace: 'nowrap' },
       pillOn: { fontSize: 10, padding: '1px 6px', borderRadius: 999, whiteSpace: 'nowrap' },
       btn: { fontSize: 12, padding: '4px 10px', borderRadius: 7, cursor: 'pointer', flexShrink: 0 },
       btnPrimary: { fontSize: 12, padding: '4px 10px', borderRadius: 7, cursor: 'pointer', flexShrink: 0 },
-      seg: { display: 'inline-flex', padding: 2, gap: 2, borderRadius: 8, flexShrink: 0 },
+      seg: { display: 'inline-flex', padding: 2, gap: 'var(--wg-space-1, 2px)', borderRadius: 8, flexShrink: 0 },
       segBtn: { fontSize: 11, padding: '2px 8px', borderRadius: 6, cursor: 'pointer' },
       segBtnOn: { fontSize: 11, padding: '2px 8px', borderRadius: 6, cursor: 'pointer', fontWeight: 500 },
-      actions: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', flexShrink: 0 },
+      actions: { display: 'flex', gap: 'var(--wg-space-3, 6px)', flexWrap: 'wrap', alignItems: 'center', flexShrink: 0 },
       search: { flex: '1 1 140px', minWidth: 0 },
       banner: { fontSize: 12, padding: '6px 8px', borderRadius: 7, flexShrink: 0 },
       error: {},
@@ -561,8 +724,8 @@ window.__ModuleLoader__.load({
       skillTh: { textAlign: 'left', fontSize: 11, color: C.fgMuted, fontWeight: 500, padding: '2px 6px 2px 0' },
       skillTd: { padding: '2px 6px 2px 0', verticalAlign: 'top', fontSize: 11, lineHeight: 1.35 },
       skillDesc: { padding: '2px 6px 2px 0', verticalAlign: 'top', fontSize: 11, lineHeight: 1.35, color: C.fgMuted },
-      cardMeta: { display: 'flex', alignItems: 'center', gap: 6, marginTop: 3, flexWrap: 'wrap' },
-      entryRow: { display: 'flex', alignItems: 'center', gap: 8, padding: '4px 0' },
+      cardMeta: { display: 'flex', alignItems: 'center', gap: 'var(--wg-space-3, 6px)', marginTop: 3, flexWrap: 'wrap' },
+      entryRow: { display: 'flex', alignItems: 'center', gap: 'var(--wg-space-4, 8px)', padding: '4px 0' },
       entryName: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
       chevron: { fontSize: 10, width: 12, textAlign: 'center', flexShrink: 0 },
       // Surface colours for the chip and its popover live in CHIP_CSS at
@@ -572,11 +735,17 @@ window.__ModuleLoader__.load({
       chip: { display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11, lineHeight: '18px', padding: '1px 8px', borderRadius: 999, cursor: 'pointer', maxWidth: 280 },
       chipText: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 130 },
       chipMeta: { whiteSpace: 'nowrap' },
-      popover: { position: 'absolute', top: 'calc(100% + 8px)', right: 0, width: 360, maxWidth: '80vw', maxHeight: '72vh', overflow: 'hidden', display: 'flex', flexDirection: 'column', borderRadius: 12, boxShadow: '0 12px 32px rgba(0,0,0,.30), 0 2px 8px rgba(0,0,0,.16)', zIndex: 60, padding: 12, textAlign: 'left' },
-      popHeader: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 2, flexShrink: 0 },
+      // 2026-12-18：这个容器此前**没有 gap**，靠 popHeader.marginBottom(2) 与
+      // popPath.marginBottom(6) 拼间距 —— 于是「按钮行 → 外观块」是 0，
+      // 而 GateBody 内部是 8，视觉上就成了「外观条紧贴按钮、下面却很松」。
+      // 现在统一由 gap 决定，子元素不再各自加 margin。
+      popover: { position: 'absolute', top: 'calc(100% + 8px)', right: 0, width: 360, maxWidth: '80vw', maxHeight: '72vh', overflow: 'hidden', display: 'flex', flexDirection: 'column', gap: 'var(--wg-space-4, 8px)', borderRadius: 12, boxShadow: '0 12px 32px rgba(0,0,0,.30), 0 2px 8px rgba(0,0,0,.16)', zIndex: 60, padding: 12, textAlign: 'left' },
+      // 标题 + 路径是一个整体（副标题紧贴标题 2px），所以包一层自己带 gap。
+      popHead: { display: 'flex', flexDirection: 'column', gap: 'var(--wg-space-1, 2px)', flexShrink: 0 },
+      popHeader: { display: 'flex', alignItems: 'center', gap: 'var(--wg-space-4, 8px)', flexShrink: 0 },
       popTitle: { fontWeight: 600, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 230 },
-      popPath: { fontFamily: C.mono, fontSize: 10, color: C.fgMuted, marginBottom: 6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flexShrink: 0 },
-      diag: { marginTop: 10, flexShrink: 0 },
+      popPath: { fontFamily: C.mono, fontSize: 10, color: C.fgMuted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flexShrink: 0 },
+      diag: { flexShrink: 0 },
       diagBody: { fontFamily: C.mono, fontSize: 10, whiteSpace: 'pre-wrap', wordBreak: 'break-word', marginTop: 4 },
     }
 
@@ -696,16 +865,46 @@ window.__ModuleLoader__.load({
       })
     }
 
+    /**
+     * A range input that does not fight React. `value` is pushed into the DOM
+     * only when the saved value actually changes; while the reader drags, the
+     * DOM keeps whatever the pointer produced. With `value={opacity}` and an
+     * onChange that deliberately does not setState, any unrelated re-render —
+     * the 10s poll, a notice timeout, one checkbox — wrote the old value back
+     * into the input and the thumb jumped out from under the reader's finger.
+     */
+    function useRangeValue(saved) {
+      const ref = useRef(null)
+      const dragging = useRef(false)
+      useEffect(function () {
+        const node = ref.current
+        if (!node || dragging.current) return
+        const next = String(saved)
+        if (node.value !== next) node.value = next
+      }, [saved])
+      return {
+        ref: ref,
+        grab: function () { dragging.current = true },
+        drop: function () { dragging.current = false },
+      }
+    }
+
     function safeString(value) {
       try { return String(value) } catch { return '<unprintable>' }
     }
 
     function safeError(error) {
-      if (!error) return null
+      // window.onerror's `event.error` is null for a number of native errors,
+      // and unhandledrejection's `reason` is a plain string as often as an
+      // Error. Reading .name/.message off a string yields undefined, which
+      // safeString() prints as the literal "undefined" — the diag.log line
+      // that tells us nothing about what broke.
+      if (typeof error === 'string') return { name: 'Error', message: error, stack: '' }
+      if (!error || typeof error !== 'object') return { name: 'Error', message: safeString(error), stack: '' }
       return {
-        name: safeString(error.name),
-        message: safeString(error.message),
-        stack: safeString(error.stack).slice(0, 2000),
+        name: error.name ? safeString(error.name) : 'Error',
+        message: error.message ? safeString(error.message) : safeString(error),
+        stack: error.stack ? safeString(error.stack).slice(0, 2000) : '',
       }
     }
 
@@ -761,7 +960,7 @@ window.__ModuleLoader__.load({
           if (alive) setSessionId(next === undefined ? null : next)
         }
         read()
-        let unsubscribe = function () {}
+        let unsubscribe = function () { }
         try {
           const service = ctx.get('uiWorkspace')
           const selection = service && service.selection
@@ -797,7 +996,7 @@ window.__ModuleLoader__.load({
           if (alive) setSnapshot(next)
         }
         read()
-        let unsubscribe = function () {}
+        let unsubscribe = function () { }
         try {
           const service = ctx.get('workspaces')
           const store = service && service.list
@@ -912,8 +1111,14 @@ window.__ModuleLoader__.load({
       const offCount = switchable.filter(function (entry) { return off.indexOf(entry.id) !== -1 }).length
       const allOn = switchable.length === 0 || offCount === 0
       const title = group.pkg || '(internal)'
-      return h('div', { className: cardClass(group.kind), style: S.card },
-        h('div', { className: 'wg-card-head', style: S.cardHead },
+      // 只有一个条目的包：标题行就是那个条目本身。原来这里把同一个包名写两遍
+      // （标题一次、条目行一次）、勾选框也出现两次，用户看到的是「两个控件 +
+      // 两行同名文字」。合并成一行，状态 pill 直接挂在 meta 上。
+      const single = entries.length === 1 ? entries[0] : null
+      const singleState = single ? entryState(single, off) : null
+      const isOpen = !single && !collapsed
+      return h('div', { className: cardClass(group.kind) + ' wg-card--plugin' + (single ? '' : ' wg-card--group') + (isOpen ? ' wg-card--open' : ''), style: S.card, 'data-badge': tt('badge.group') },
+        h('div', { className: 'wg-card-head', style: { ...S.cardHead, alignItems: 'flex-start' } },
           h('input', {
             type: 'checkbox',
             checked: allOn,
@@ -937,58 +1142,97 @@ window.__ModuleLoader__.load({
             group.description ? h('div', { className: 'wg-card-desc', title: group.description }, group.description) : null,
             h('div', { className: 'wg-card-meta', style: S.cardMeta },
               h('span', { className: srcClass(group.kind) }, srcLabel(group.kind)),
+              h('span', { className: 'wg-tag' }, tt('kind.plugin')),
               group.version ? h('span', { className: 'wg-pill', style: { fontFamily: C.mono } }, group.version) : null,
-              h('span', { className: 'wg-pill' }, entries.length + ' ' + tt('state.entries')),
-              offCount > 0 ? h('span', { className: 'wg-pill wg-pill--on' }, offCount + ' ' + tt('state.disabled')) : null)),
-          h('button', {
-            className: 'wg-btn',
-            style: S.btn,
-            title: collapsed ? '+' : '-',
-            onClick: function () { onToggleCollapsed(group.pkg) },
-          }, h('span', { className: 'wg-chevron' }, collapsed ? '+' : '-'))),
-        collapsed
+              single ? h(StatePill, { state: singleState }) : h('span', { className: 'wg-pill' }, entries.length + ' ' + tt('state.entries')),
+              !single && offCount > 0 ? h('span', { className: 'wg-pill wg-pill--on' }, offCount + ' ' + tt('state.disabled')) : null)),
+          single
+            ? null
+            : h('button', {
+              className: 'wg-btn',
+              style: S.btn,
+              title: collapsed ? '+' : '-',
+              onClick: function () { onToggleCollapsed(group.pkg) },
+            }, h('span', { className: 'wg-chevron' }, collapsed ? '+' : '-'))),
+        collapsed || single
           ? null
           : h('div', { style: { marginTop: 6 } }, entries.map(function (entry) {
-              const state = entryState(entry, off)
-              return h('div', { key: entry.id, className: 'wg-entry', style: S.entryRow },
-                h('input', {
-                  type: 'checkbox',
-                  checked: off.indexOf(entry.id) === -1,
-                  disabled: state.locked,
-                  onChange: function () {
-                    const next = off.slice()
-                    const index = next.indexOf(entry.id)
-                    if (index === -1) next.push(entry.id)
-                    else next.splice(index, 1)
-                    onSetDisabled(next)
-                  },
-                }),
-                h('span', { className: 'wg-entry-name', style: { ...S.entryName, ...S.mono, fontSize: 11 } }, entry.name || entry.id),
-                h(StatePill, { state: state }))
-            })),
-          entries.some(function (entry) { return entry.protected })
-            ? h('div', { className: 'wg-hint' }, tt('hint.protected'))
-            : entries.some(function (entry) { return !entry.protected && (entry.blockers || []).length > 0 })
-              ? h('div', { className: 'wg-hint' }, tt('hint.required'))
-              : null)
+            const state = entryState(entry, off)
+            return h('div', { key: entry.id, className: 'wg-entry', style: S.entryRow },
+              h('input', {
+                type: 'checkbox',
+                checked: off.indexOf(entry.id) === -1,
+                disabled: state.locked,
+                onChange: function () {
+                  const next = off.slice()
+                  const index = next.indexOf(entry.id)
+                  if (index === -1) next.push(entry.id)
+                  else next.splice(index, 1)
+                  onSetDisabled(next)
+                },
+              }),
+              h('span', { className: 'wg-entry-name', style: { ...S.entryName, ...S.mono, fontSize: 11 } }, entry.name || entry.id),
+              h(StatePill, { state: state }))
+          })),
+        entries.some(function (entry) { return entry.protected })
+          ? h('div', { className: 'wg-hint' }, tt('hint.protected'))
+          : entries.some(function (entry) { return !entry.protected && (entry.blockers || []).length > 0 })
+            ? h('div', { className: 'wg-hint' }, tt('hint.required'))
+            : null)
+    }
+
+    // 瀑布流分栏（2026-12-19 第五轮）。用户 m03284：固定高度在 chip 浮层里多出空白，
+    // 组卡展开又靠 grid-column:1/-1 独占整行 —— 「这种设计风格还是过于暴力」。
+    // 这里按容器实际宽度算列数（268px 一列，8px 间隔），把卡片按「行优先」轮转
+    // 分到各列：每列是一个独立的纵向 flex，卡片高度随内容、展开只把本列往下推，
+    // 不再把同排的邻居拉到同高。窄的 chip 浮层自然只有一列。
+    function useColumnCount(ref, minColumn, gap) {
+      const [count, setCount] = useState(1)
+      useEffect(function () {
+        const node = ref.current
+        if (!node) return
+        function measure() {
+          const width = node.clientWidth || 0
+          if (width <= 0) return
+          const next = Math.max(1, Math.floor((width + gap) / (minColumn + gap)))
+          setCount(function (prev) { return prev === next ? prev : next })
+        }
+        measure()
+        if (typeof ResizeObserver === 'undefined') return
+        const observer = new ResizeObserver(measure)
+        observer.observe(node)
+        return function () { observer.disconnect() }
+      }, [minColumn, gap])
+      return count
     }
 
     function PluginCards(props) {
       const groups = props.groups || []
       const query = props.query || ''
+      const boxRef = useRef(null)
+      const columnCount = useColumnCount(boxRef, 268, 8)
+      // 空态也保留 .wg-grid 容器：ref 一直在，ResizeObserver 不会因搜索结果清空而丢。
       if (groups.length === 0) {
-        return h('div', { className: 'wg-hint' }, normalizeText(query) ? tt('search.noResults') : tt('empty.filter'))
+        return h('div', { ref: boxRef, className: 'wg-grid' }, h('div', { className: 'wg-hint' }, normalizeText(query) ? tt('search.noResults') : tt('empty.filter')))
       }
-      return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 } },
-        groups.map(function (group) {
-          return h(PluginCard, {
-            key: group.pkg,
-            group: group,
-            off: props.off,
-            collapsed: props.collapsed.indexOf(group.pkg) !== -1,
-            onToggleCollapsed: props.onToggleCollapsed,
-            onSetDisabled: props.onSetDisabled,
-          })
+      // 轮转分列：第 i 张去第 i % 列，阅读顺序仍是先横后竖（和原来的网格一致）。
+      // 展开 / 收起不改变任何卡片的列归属，只让所在列自然变长。
+      const columns = []
+      for (let c = 0; c < columnCount; c += 1) columns.push([])
+      groups.forEach(function (group, index) { columns[index % columnCount].push(group) })
+      return h('div', { ref: boxRef, className: 'wg-grid' },
+        columns.map(function (column, columnIndex) {
+          return h('div', { key: 'wg-col-' + columnIndex, className: 'wg-col' },
+            column.map(function (group) {
+              return h(PluginCard, {
+                key: group.pkg,
+                group: group,
+                off: props.off,
+                collapsed: props.collapsed.indexOf(group.pkg) !== -1,
+                onToggleCollapsed: props.onToggleCollapsed,
+                onSetDisabled: props.onSetDisabled,
+              })
+            }))
         }))
     }
 
@@ -1011,7 +1255,10 @@ window.__ModuleLoader__.load({
           h('div', { className: 'wg-grow', style: { ...S.grow, minWidth: 0 } },
             h('div', { style: { display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' } },
               h('span', { style: { fontWeight: 500, fontSize: 12 } }, skill.name),
-              source ? h('span', { className: 'wg-pill', style: { ...S.pill, ...S.mono } }, source) : null,
+              // 2026-12-18：来源 pill 以前是 white-space:nowrap 且没有宽度上限，
+              // 长包名（@anysearch/anysearch-dsh）会把 360px 的浮层顶出横向滚动。
+              // 现在限宽 + 省略号，完整名字放 title 里。
+              source ? h('span', { className: 'wg-pill wg-pill--src', style: { ...S.pill, ...S.mono }, title: source }, source) : null,
               h('span', { className: srcClass(kind), style: { marginLeft: 2 } }, srcLabel(kind))),
             skill.description ? h('div', { className: 'wg-card-desc', style: { ...S.skillDesc, padding: 0 }, title: skill.description }, skill.description) : null))
       }
@@ -1050,9 +1297,9 @@ window.__ModuleLoader__.load({
       // 计数保持未过滤（搜索时数字不跳动）；列表按查询过滤，整组无命中就整组消失。
       const visibleGroups = normalizeText(query)
         ? groups.map(function (group) {
-            const skills = (Array.isArray(group.skills) ? group.skills : []).filter(function (skill) { return skillMatches(skill, query) })
-            return skills.length ? { ...group, skills: skills } : null
-          }).filter(function (group) { return group !== null })
+          const skills = (Array.isArray(group.skills) ? group.skills : []).filter(function (skill) { return skillMatches(skill, query) })
+          return skills.length ? { ...group, skills: skills } : null
+        }).filter(function (group) { return group !== null })
         : groups
 
       useEffect(function () {
@@ -1117,29 +1364,29 @@ window.__ModuleLoader__.load({
             isCollapsed
               ? null
               : h('div', { style: { marginTop: 4 } }, skills.map(function (skill) {
-                  const enabled = isEnabled(skill)
-                  const togglable = hasPath(skill) || skill.fileState === 'provider-file'
-                  return h('div', { key: skill.name + ':' + (skill.provider || skill.source || ''), className: 'wg-entry', style: { ...S.entryRow, alignItems: 'flex-start' } },
-                    h('div', { className: 'wg-grow', style: { ...S.grow, minWidth: 0 } },
-                      h('div', { style: { display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' } },
-                        h('span', { style: { fontWeight: 500, fontSize: 12 } }, skill.name),
-                        skill.fileState ? h('span', { className: 'wg-pill', style: { fontSize: 10 } }, tt('explorer.state.' + skill.fileState)) : null,
-                        skill.provider ? h('span', { className: 'wg-pill', style: { fontSize: 10 } }, skill.provider) : null,
-                        h('span', { className: srcClass(kindOfSkill(skill)), style: { marginLeft: 2 } }, srcLabel(kindOfSkill(skill)))),
-                      skill.description ? h('div', { className: 'wg-card-desc', style: { ...S.skillDesc, marginTop: 2 }, title: skill.description }, skill.description) : null,
-                      skill.whenToUse ? h('div', { className: 'wg-hint', style: { ...S.hint, fontSize: 10, marginTop: 1 } }, tt('explorer.when') + ': ' + skill.whenToUse) : null),
-                    togglable
-                      ? h('button', {
-                          role: 'switch',
-                          'aria-checked': enabled ? 'true' : 'false',
-                          disabled: busy === skill.name,
-                          title: enabled ? tt('explorer.on') : tt('explorer.off'),
-                          onClick: function () { if (!busy) toggle(skill, !enabled) },
-                          className: 'wg-switch' + (enabled ? ' wg-switch--on' : ''),
-                          style: { cursor: busy === skill.name ? 'default' : 'pointer' },
-                        }, h('span', { className: 'wg-switch__thumb' }))
-                      : h('span', { className: 'wg-pill', style: { fontSize: 10, flexShrink: 0 } }, tt('explorer.locked')))
-                })))
+                const enabled = isEnabled(skill)
+                const togglable = hasPath(skill) || skill.fileState === 'provider-file'
+                return h('div', { key: skill.name + ':' + (skill.provider || skill.source || ''), className: 'wg-entry', style: { ...S.entryRow, alignItems: 'flex-start' } },
+                  h('div', { className: 'wg-grow', style: { ...S.grow, minWidth: 0 } },
+                    h('div', { style: { display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' } },
+                      h('span', { style: { fontWeight: 500, fontSize: 12 } }, skill.name),
+                      skill.fileState ? h('span', { className: 'wg-pill', style: { fontSize: 10 } }, tt('explorer.state.' + skill.fileState)) : null,
+                      skill.provider ? h('span', { className: 'wg-pill', style: { fontSize: 10 } }, skill.provider) : null,
+                      h('span', { className: srcClass(kindOfSkill(skill)), style: { marginLeft: 2 } }, srcLabel(kindOfSkill(skill)))),
+                    skill.description ? h('div', { className: 'wg-card-desc', style: { ...S.skillDesc, marginTop: 2 }, title: skill.description }, skill.description) : null,
+                    skill.whenToUse ? h('div', { className: 'wg-hint', style: { ...S.hint, fontSize: 10, marginTop: 1 } }, tt('explorer.when') + ': ' + skill.whenToUse) : null),
+                  togglable
+                    ? h('button', {
+                      role: 'switch',
+                      'aria-checked': enabled ? 'true' : 'false',
+                      disabled: busy === skill.name,
+                      title: enabled ? tt('explorer.on') : tt('explorer.off'),
+                      onClick: function () { if (!busy) toggle(skill, !enabled) },
+                      className: 'wg-switch' + (enabled ? ' wg-switch--on' : ''),
+                      style: { cursor: busy === skill.name ? 'default' : 'pointer' },
+                    }, h('span', { className: 'wg-switch__thumb' }))
+                    : h('span', { className: 'wg-pill', style: { fontSize: 10, flexShrink: 0 } }, tt('explorer.locked')))
+              })))
         }))
     }
 
@@ -1150,6 +1397,8 @@ window.__ModuleLoader__.load({
      */
     function GateBody(props) {
       const state = props.state
+      // chip 浮层传 compact: true —— 轻量操作台只保留「门控操作 + 搜索/筛选 + 卡片列表」。
+      const compact = Boolean(props.compact)
       const off = props.off || []
       const skills = props.skills
       const [explorerCount, setExplorerCount] = useState(null)
@@ -1164,7 +1413,7 @@ window.__ModuleLoader__.load({
           .filter(function (group) { return group.kind === 'official' })
           .map(function (group) { return group.pkg })
       })
-      const diag = useSlotDiag()
+      const diag = useSlotDiag(!compact)
 
       const entries = (state && Array.isArray(state.entries)) ? state.entries : []
       const groups = useMemo(function () { return groupPackages(entries) }, [entries])
@@ -1192,15 +1441,24 @@ window.__ModuleLoader__.load({
         ? explorerCount
         : (skills === null || skills === undefined ? null : skills.length)
 
-      return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 8, minHeight: 0, flex: 1 } },
-        h(DiagBlock, { info: diag }),
-        h('div', { style: S.actions },
+      // 三行灰字过去字重颜色几乎一样，读起来像同一段话说了三遍。现在合成
+      // 一行、用「·」分隔，只留一条说明带。
+      const hintParts = [tt('hint.filter')]
+      if (tab === 'plugins') {
+        hintParts.push(entries.some(function (entry) { return entry.profileOff }) ? tt('hint.restart.profile') : tt('hint.live'))
+      } else {
+        hintParts.push(tt('hint.skills.explorer'))
+      }
+
+      return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 'var(--wg-space-4, 8px)', minHeight: 0, flex: 1 } },
+        compact ? null : h(DiagBlock, { info: diag }),
+        h('div', { className: 'wg-toolbar', style: S.actions },
           h('div', { className: 'wg-seg', style: S.seg },
             h('button', { className: 'wg-seg-btn' + (tab === 'plugins' ? ' wg-seg-btn--on' : ''), style: tab === 'plugins' ? S.segBtnOn : S.segBtn, onClick: function () { setTab('plugins') } },
               tt('tab.plugins') + (groups.length ? ' ' + groups.length : '')),
             h('button', { className: 'wg-seg-btn' + (tab === 'skills' ? ' wg-seg-btn--on' : ''), style: tab === 'skills' ? S.segBtnOn : S.segBtn, onClick: function () { setTab('skills') } },
               tt('tab.skills') + (skillCount === null ? '' : ' ' + skillCount))),
-          h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, flex: '1 1 150px', minWidth: 0 } },
+          h('div', { style: { display: 'flex', alignItems: 'center', gap: 'var(--wg-space-3, 6px)', flex: '1 1 150px', minWidth: 0 } },
             h('input', {
               type: 'search',
               className: 'wg-search',
@@ -1216,17 +1474,12 @@ window.__ModuleLoader__.load({
           h('span', { style: S.grow }),
           tab === 'plugins'
             ? h('div', { className: 'wg-seg', style: S.seg },
-                h('button', { className: 'wg-seg-btn' + (filter === 'all' ? ' wg-seg-btn--on' : ''), style: filter === 'all' ? S.segBtnOn : S.segBtn, onClick: function () { setFilter('all') } }, tt('filter.all')),
-                h('button', { className: 'wg-seg-btn' + (filter === 'community' ? ' wg-seg-btn--on' : ''), style: filter === 'community' ? S.segBtnOn : S.segBtn, onClick: function () { setFilter('community') } }, tt('filter.community') + ' ' + communityCount),
-                h('button', { className: 'wg-seg-btn' + (filter === 'official' ? ' wg-seg-btn--on' : ''), style: filter === 'official' ? S.segBtnOn : S.segBtn, onClick: function () { setFilter('official') } }, tt('filter.official') + ' ' + officialCount))
+              h('button', { className: 'wg-seg-btn' + (filter === 'all' ? ' wg-seg-btn--on' : ''), style: filter === 'all' ? S.segBtnOn : S.segBtn, onClick: function () { setFilter('all') } }, tt('filter.all')),
+              h('button', { className: 'wg-seg-btn' + (filter === 'community' ? ' wg-seg-btn--on' : ''), style: filter === 'community' ? S.segBtnOn : S.segBtn, onClick: function () { setFilter('community') } }, tt('filter.community') + ' ' + communityCount),
+              h('button', { className: 'wg-seg-btn' + (filter === 'official' ? ' wg-seg-btn--on' : ''), style: filter === 'official' ? S.segBtnOn : S.segBtn, onClick: function () { setFilter('official') } }, tt('filter.official') + ' ' + officialCount))
             : null),
-        h('div', { className: 'wg-hint', style: { ...S.hint, flexShrink: 0 } }, tt('hint.filter')),
-        tab === 'plugins'
-          ? h('div', { className: 'wg-hint', style: { ...S.hint, flexShrink: 0 } },
-              entries.some(function (entry) { return entry.profileOff })
-                ? tt('hint.restart.profile')
-                : tt('hint.live'))
-          : h('div', { className: 'wg-hint', style: { ...S.hint, flexShrink: 0 } }, tt('hint.skills.explorer')),
+        compact ? null : h('div', { className: 'wg-hint wg-hint--row', style: { ...S.hint, flexShrink: 0 } },
+          hintParts.map(function (part) { return h('span', { key: part }, part) })),
         h('div', { style: S.scroll },
           // Both bodies stay mounted: the hidden one keeps its data warm so the
           // tab badge and the explorer's toggles are current the moment the
@@ -1243,11 +1496,11 @@ window.__ModuleLoader__.load({
           h('div', { style: { display: tab === 'skills' ? 'block' : 'none' } },
             props.explorerPath
               ? h(ExplorerSkillsCard, {
-                  path: props.explorerPath,
-                  fallback: skills,
-                  query: query,
-                  onCount: setExplorerCount,
-                })
+                path: props.explorerPath,
+                fallback: skills,
+                query: query,
+                onCount: setExplorerCount,
+              })
               : h('div', { className: 'wg-card', style: S.card }, h(SkillsCard, { skills: skills, query: query })))))
     }
 
@@ -1260,17 +1513,56 @@ window.__ModuleLoader__.load({
      */
     const PANEL_SLOT_KEY = 'main'
 
+    /**
+     * 自检的入口。插件坏掉的几种方式都是静默的：策略里有一条 loader 已经不认识
+     * 的 id、某条开关记在 applied 里但 loader 说它是开的、cordis.patch.yml 关掉
+     * 的插件面板还在给开关 —— 都不会抛错、不会写日志，读者看到的只是「面板和
+     * 实际状态对不上」。这里把三份真相（状态文件 / applied / loader）比一遍，
+     * 并把不一致写成句子。
+     *
+     * 按需拉取：这块默认收起，展开才请求一次，不参与 10s 轮询。
+     */
     function DiagBlock(props) {
       const info = props.info
-      if (!info) return null
-      const lines = [
-        tt('diag.main') + ': ' + (info.rawCount === undefined ? '?' : info.rawCount) +
-          (info.liveCount === undefined ? '' : ' / ' + tt('diag.live') + ': ' + info.liveCount),
-      ]
-      if (info.keys && info.keys.length) lines.push('  ' + info.keys.join(', '))
-      lines.push(tt('diag.crash') + ': ' + (info.crash ? (info.crash.name + ': ' + info.crash.message) : tt('diag.none')))
-      return h('details', { className: 'wg-diag', style: S.diag },
-        h('summary', { style: { fontSize: 11, color: C.fgMuted, cursor: 'pointer' } }, tt('diag.title')),
+      const [open, setOpen] = useState(false)
+      const [report, setReport] = useState(undefined)
+      const asked = useRef(false)
+      useEffect(function () {
+        if (!open || asked.current) return
+        asked.current = true
+        let alive = true
+        send(ROUTE + '/doctor', 'GET')
+          .then(function (payload) { if (alive) setReport(payload) })
+          .catch(function () {
+            if (!alive) return
+            setReport({ ok: false, issues: [{ level: 'error', id: '', message: 'doctor request failed' }] })
+          })
+        return function () { alive = false }
+      }, [open])
+
+      const lines = []
+      if (info) {
+        lines.push(tt('diag.main') + ': ' + (info.rawCount === undefined ? '?' : info.rawCount) +
+          (info.liveCount === undefined ? '' : ' / ' + tt('diag.live') + ': ' + info.liveCount))
+        if (info.keys && info.keys.length) lines.push('  ' + info.keys.join(', '))
+        lines.push(tt('diag.crash') + ': ' + (info.crash ? (info.crash.name + ': ' + info.crash.message) : tt('diag.none')))
+      }
+      if (report) {
+        if (lines.length) lines.push('')
+        lines.push(tt('diag.doctor') + ' — ' + tt('diag.doctor.armed') + ': ' + (report.armed || '-') +
+          ' / ' + tt('diag.doctor.policy') + ': ' + report.policy +
+          ' / ' + tt('diag.doctor.applied') + ': ' + report.applied +
+          ' / ' + tt('diag.doctor.entries') + ': ' + report.entries)
+        if (!report.issues || !report.issues.length) lines.push(tt('diag.doctor.ok'))
+        for (const issue of report.issues || []) {
+          lines.push((issue.level === 'error' ? '\u2717 ' : '! ') + issue.message + (issue.id ? '  [' + issue.id + ']' : ''))
+        }
+      }
+      if (!lines.length) return null
+      const count = (report && report.issues) ? report.issues.length : 0
+      return h('details', { className: 'wg-diag', style: S.diag, open: open, onToggle: function (event) { setOpen(event.currentTarget.open) } },
+        h('summary', { style: { fontSize: 11, color: C.fgMuted, cursor: 'pointer' } },
+          tt('diag.title') + (count ? ' (' + count + ')' : '')),
         h('div', { className: 'wg-diag-body', style: S.diagBody }, lines.join('\n')))
     }
 
@@ -1281,9 +1573,11 @@ window.__ModuleLoader__.load({
      * up blank the chip popover still renders, so this block is the one place
      * that can say whether the entry was abdicated after a render crash.
      */
-    function useSlotDiag() {
+    // enabled=false（chip 浮层）时完全不读 slot 表、也不上报 slot-diag。
+    function useSlotDiag(enabled) {
       const [info, setInfo] = useState(null)
       useEffect(function () {
+        if (enabled === false) return
         let alive = true
         Promise.resolve().then(function () {
           if (!alive) return
@@ -1293,15 +1587,15 @@ window.__ModuleLoader__.load({
             const raw = slots && typeof slots.entries === 'function' ? slots.entries(PANEL_SLOT_KEY) : []
             const live = slots && typeof slots.entriesOfSlot === 'function' ? slots.entriesOfSlot(PANEL_SLOT_KEY) : []
             settled = {
-            rawCount: Array.isArray(raw) ? raw.length : undefined,
-            liveCount: Array.isArray(live) ? live.length : undefined,
-            keys: (Array.isArray(raw) ? raw : []).map(function (entry) {
-              return (entry && entry.options && entry.options.key) || '?'
-            }),
-            liveKeys: (Array.isArray(live) ? live : []).map(function (entry) {
-              return (entry && entry.options && entry.options.key) || '?'
-            }),
-            crash: window.__workspaceIsolateCrash || null,
+              rawCount: Array.isArray(raw) ? raw.length : undefined,
+              liveCount: Array.isArray(live) ? live.length : undefined,
+              keys: (Array.isArray(raw) ? raw : []).map(function (entry) {
+                return (entry && entry.options && entry.options.key) || '?'
+              }),
+              liveKeys: (Array.isArray(live) ? live : []).map(function (entry) {
+                return (entry && entry.options && entry.options.key) || '?'
+              }),
+              crash: window.__workspaceIsolateCrash || null,
             }
           } catch (error) {
             settled = { rawCount: undefined, liveCount: undefined, keys: [], liveKeys: [], crash: safeError(error) }
@@ -1312,7 +1606,7 @@ window.__ModuleLoader__.load({
           postDiag({ kind: 'slot-diag', diag: settled })
         })
         return function () { alive = false }
-      }, [])
+      }, [enabled])
       return info
     }
 
@@ -1361,7 +1655,7 @@ window.__ModuleLoader__.load({
       const [notice, setNotice] = useState('')
       const [error, setError] = useState('')
       const [busy, setBusy] = useState(false)
-      const [opacity, setOpacity] = useState(DEFAULT_SURFACE_OPACITY)
+      const [opacity, setOpacity] = useState(initialSurfaceOpacity)
 
       const load = useCallback(async function () {
         try {
@@ -1399,6 +1693,9 @@ window.__ModuleLoader__.load({
           .catch(function (err) { setError(describeError(err, tt)) })
       }, [tt])
 
+      // 滑杆的 DOM 值由 ref 持有：拖动期间 React 不回写（见 useRangeValue）。
+      const range = useRangeValue(opacity)
+
       // The workspace the shell is showing right now. uiWorkspace.selection is
       // the host's persisted current-session store and workspaces.list maps
       // sessions to workspaces; both are optional, so an absent service leaves
@@ -1425,11 +1722,11 @@ window.__ModuleLoader__.load({
         setSelected(currentWorkspaceId)
       }, [currentWorkspaceId])
 
-      const selectedPath = useMemo(function () {
+      const selectedRow = useMemo(function () {
         const rows = (state && Array.isArray(state.workspaces)) ? state.workspaces : []
-        const row = rows.find(function (item) { return item.workspaceId === selected })
-        return row && typeof row.path === 'string' ? row.path : ''
+        return rows.find(function (item) { return item.workspaceId === selected }) || null
       }, [state, selected])
+      const selectedPath = selectedRow && typeof selectedRow.path === 'string' ? selectedRow.path : ''
 
       useEffect(function () {
         if (!selected) {
@@ -1442,9 +1739,18 @@ window.__ModuleLoader__.load({
           : null
         setDisabled(row && Array.isArray(row.disabled) ? row.disabled.slice() : [])
         setSkills(undefined)
+        // 慢响应会覆盖新工作区：从 A 快速切到 B，A 的响应后到，setSkills(A)
+        // 把 B 的技能列表顶掉，而面板显示的是 B 的路径。useSkills 与 HeaderChip
+        // 的 effect 都有 alive 守卫，这里漏了。
+        let alive = true
         send(ROUTE + '/skills?workspaceId=' + encodeURIComponent(selected), 'GET')
-          .then(function (payload) { setSkills(payload.skills || []) })
-          .catch(function () { setSkills([]) })
+          .then(function (payload) {
+            if (!alive) return
+            if (payload && payload.workspaceId && payload.workspaceId !== selected) return
+            setSkills(payload.skills || [])
+          })
+          .catch(function () { if (alive) setSkills([]) })
+        return function () { alive = false }
       }, [selected, state])
 
       useEffect(function () {
@@ -1491,58 +1797,32 @@ window.__ModuleLoader__.load({
       const previewWorkspace = (workspaces[0] && (workspaces[0].title || workspaces[0].workspaceId)) || tt('title')
 
       return h('div', { className: 'wg-panel', style: S.root },
-        h('div', { style: S.header },
-          h(PanelIcon, { size: 18 }),
-          h('span', { className: 'wg-title', style: S.title }, tt('title')),
-          h('span', { style: S.grow }),
-          h('button', { style: S.btn, onClick: function () { load() } }, tt('action.refresh'))),
-        h('div', { className: 'wg-subtitle', style: S.subtitle }, tt('subtitle')),
+        // 分区卡 1：标题区（图标 + 标题 + 刷新 + 说明）。
+        h('div', { className: 'wg-sec wg-hero' },
+          h('div', { style: S.header },
+            h(PanelIcon, { size: 18 }),
+            h('span', { className: 'wg-title', style: S.title }, tt('title')),
+            state && state.pluginVersion ? h('span', { className: 'wg-ver', title: tt('title') + ' v' + state.pluginVersion }, 'v' + state.pluginVersion) : null,
+            h('span', { style: S.grow }),
+            h('button', { style: S.btn, onClick: function () { load() } }, tt('action.refresh'))),
+          h('div', { className: 'wg-subtitle', style: S.subtitle }, tt('subtitle'))),
         error ? h('div', { className: 'wg-banner wg-banner--error', style: { ...S.banner, ...S.error } }, String(error)) : null,
         notice ? h('div', { className: 'wg-banner wg-banner--ok', style: { ...S.banner, ...S.notice } }, String(notice)) : null,
-        // 2026-12-18：外观整块默认收起 —— 滑杆 + 预览 + 提示原本固定占 230px，
-        // 把插件清单压到面板最底部（用户：「界面长条布局不友好」）。
-        h('details', { className: 'wg-details' },
-          h('summary', null,
-            h('span', { className: 'wg-grow', style: S.grow }, tt('appearance')),
-            h('span', { className: 'wg-range-val', 'data-wg-op': '1' }, String(opacity) + '%')),
-          h('div', { className: 'wg-details-body' },
-            h('div', { className: 'wg-range' },
-              h('input', {
-                type: 'range', min: 0, max: 100, step: 1, value: opacity,
-                'aria-label': tt('appearance.opacity'),
-                onChange: onOpacityInput,
-                onPointerUp: commitOpacity,
-                onKeyUp: commitOpacity,
-                onBlur: commitOpacity,
-              }),
-              h('span', { className: 'wg-range-val', 'data-wg-op': '1' }, String(opacity) + '%')),
-            h('div', { className: 'wg-preview' },
-              h('div', { className: 'wg-preview-copy' },
-                h('p', null, tt('appearance.preview.copy')),
-                h('p', null, tt('subtitle'))),
-              h('div', { className: 'wg-preview-chipwrap' },
-                h('div', { className: 'wg-chip', style: S.chip, title: tt('chip.title') },
-                  h(PanelIcon, { size: 13 }),
-                  h('span', { style: S.chipText }, previewWorkspace),
-                  h('span', { style: S.chipMeta }, tt('skills') + ' 7 / ' + tt('plugins') + ' 23'),
-                  h('span', { className: 'wg-pill wg-pill--on' }, tt('armed'))))),
-            h('div', { className: 'wg-preview-rows' },
-              [previewOfficial, previewCommunity].filter(Boolean).map(function (group) {
-                return h('div', { key: group.pkg, className: cardClass(group.kind), style: { ...S.card, padding: '5px 8px' } },
-                  h('div', { className: 'wg-card-head', style: S.cardHead },
-                    h('div', { className: 'wg-grow', style: { ...S.grow, minWidth: 0 } },
-                      h('div', { className: 'wg-card-title', style: { fontSize: 12, fontFamily: C.mono } }, group.pkg),
-                      h('div', { className: 'wg-card-desc', style: { ...S.skillDesc, marginTop: 2 } }, group.description || srcLabel(group.kind))),
-                    h('span', { className: srcClass(group.kind) }, srcLabel(group.kind))))
-              })),
-            h('div', { className: 'wg-hint', style: { ...S.hint, marginTop: 6 } }, tt('appearance.preview.hint'))))),
         h('div', { style: S.scroll },
-          // 2026-12-18：工作区从「每行一条两行文本」改成单行下拉 + 一行当前路径。
-          // 四个工作区 × 两行 ≈ 180px 的长条消失，清单整体上移。
-          h('div', { className: 'wg-wsbar' },
+          // 分区卡 2：工作区 —— 外框由 .wg-sec 提供，左侧色条显示门控状态（绿=门控中 /
+          // 灰=未门控），顶部一行小标题 + 状态药丸，下面是下拉、「保存并应用」等操作和说明。
+          h('div', { className: 'wg-sec wg-wscard', style: { '--wg-ws-accent': (selectedRow && selectedRow.armed) ? '#16a34a' : 'var(--wg-line-strong)' } },
+            h('div', { className: 'wg-sec-head' },
+              h('span', { className: 'wg-sec-title' }, tt('workspace')),
+              h('span', { style: S.grow }),
+              selectedRow
+                ? h('span', { className: selectedRow.armed ? 'wg-pill wg-pill--on' : 'wg-pill', style: { flexShrink: 0 } },
+                  selectedRow.armed ? tt('armed') : tt('unarmed'))
+                : null),
             workspaces.length === 0
               ? h('div', { className: 'wg-hint' }, tt('empty.workspaces'))
-              : h('select', {
+              : h('div', { className: 'wg-wsbar' },
+                h('select', {
                   className: 'wg-wssel',
                   'aria-label': tt('workspace'),
                   value: selected,
@@ -1551,51 +1831,108 @@ window.__ModuleLoader__.load({
                   workspaces.map(function (row) {
                     return h('option', { key: row.workspaceId, value: row.workspaceId },
                       (row.title || row.workspaceId) + (row.armed ? ' · ' + tt('armed') : ''))
-                  })),
-            h('button', { className: 'wg-btn', style: S.btn, disabled: busy, onClick: function () { load() } }, tt('action.refresh'))),
-          selectedPath ? h('div', { className: 'wg-mono', style: { marginTop: 3 } }, selectedPath) : null,
-          h('div', { className: 'wg-ops', style: { marginTop: 8 } },
-            h('div', { style: S.actions },
-              h('button', { className: 'wg-btn wg-btn--primary', style: S.btnPrimary, disabled: busy, onClick: function () {
-                  run(function () {
-                    return send(ROUTE + '/disabled', 'PUT', { workspaceId: selected, ids: disabled })
-                      .then(function () {
-                        const row = state.workspaces.find(function (item) { return item.workspaceId === selected })
-                        if (!row || !row.armed) return send(ROUTE + '/arm', 'POST', { workspaceId: selected, armed: true })
-                      })
-                  }, saveMessage(state, disabled))
-                } }, tt('action.save')),
-              h('button', { className: 'wg-btn', style: S.btn, disabled: busy, onClick: function () {
-                  run(function () { return send(ROUTE + '/capture', 'POST', { workspaceId: selected }) }, tt('notice.captured'))
-                } }, tt('action.capture')),
-              h('button', { className: 'wg-btn', style: S.btn, disabled: busy, onClick: function () {
-                  run(function () { return send(ROUTE + '/disabled', 'PUT', { workspaceId: selected, ids: [] }) }, tt('notice.cleared'))
-                } }, tt('action.clear')),
-              activeWorkspace && activeWorkspace.workspaceId === selected
-                ? h('button', { className: 'wg-btn', style: S.btn, disabled: busy, onClick: function () {
-                    run(function () { return send(ROUTE + '/arm', 'POST', { workspaceId: selected, armed: false }) }, tt('notice.unarmed'))
-                  } }, tt('action.unarm'))
-                : null,
-              h('span', { className: 'wg-grow', style: S.grow }),
-              h('button', { className: 'wg-btn', style: S.btn, disabled: busy, onClick: function () {
-                  run(function () { return send(ROUTE + '/apply', 'POST') }, tt('notice.applied'))
-                } }, tt('action.apply'))),
-            h('div', { className: 'wg-hint', style: { ...S.hint, margin: '6px 0' } }, tt('hint.gating')),
-            state && state.policyStale
-              ? h('div', { className: 'wg-banner wg-banner--error', style: { ...S.banner, ...S.error } },
+                  }))),
+            selectedPath ? h('div', { className: 'wg-mono', style: { marginTop: 3 } }, selectedPath) : null,
+            h('div', { className: 'wg-ops' },
+              h('div', { style: S.actions },
+                h('button', {
+                  className: 'wg-btn wg-btn--primary', style: S.btnPrimary, disabled: busy, onClick: function () {
+                    run(function () {
+                      return send(ROUTE + '/disabled', 'PUT', { workspaceId: selected, ids: disabled })
+                        .then(function () {
+                          const row = state.workspaces.find(function (item) { return item.workspaceId === selected })
+                          if (!row || !row.armed) return send(ROUTE + '/arm', 'POST', { workspaceId: selected, armed: true })
+                        })
+                    }, saveMessage(state, disabled))
+                  }
+                }, tt('action.save')),
+                h('button', {
+                  className: 'wg-btn', style: S.btn, disabled: busy, onClick: function () {
+                    run(function () { return send(ROUTE + '/capture', 'POST', { workspaceId: selected }) }, tt('notice.captured'))
+                  }
+                }, tt('action.capture')),
+                h('button', {
+                  className: 'wg-btn wg-btn--ghost', style: S.btn, disabled: busy, onClick: function () {
+                    run(function () { return send(ROUTE + '/disabled', 'PUT', { workspaceId: selected, ids: [] }) }, tt('notice.cleared'))
+                  }
+                }, tt('action.clear')),
+                activeWorkspace && activeWorkspace.workspaceId === selected
+                  ? h('button', {
+                    className: 'wg-btn wg-btn--ghost wg-btn--danger', style: S.btn, disabled: busy, onClick: function () {
+                      run(function () { return send(ROUTE + '/arm', 'POST', { workspaceId: selected, armed: false }) }, tt('notice.unarmed'))
+                    }
+                  }, tt('action.unarm'))
+                  : null,
+                h('span', { className: 'wg-grow', style: S.grow }),
+                h('button', {
+                  className: 'wg-btn wg-btn--ghost', style: S.btn, disabled: busy, onClick: function () {
+                    run(function () { return send(ROUTE + '/apply', 'POST') }, tt('notice.applied'))
+                  }
+                }, tt('action.apply'))),
+              h('div', { className: 'wg-hint', style: { ...S.hint, margin: '6px 0' } }, tt('hint.gating')),
+              state && state.policyStale
+                ? h('div', { className: 'wg-banner wg-banner--error', style: { ...S.banner, ...S.error } },
                   tt('warn.stale').replace('{n}', String(state.policyStale)))
-              : null,
-            state && state.lastWriteError
-              ? h('div', { className: 'wg-banner wg-banner--error', style: { ...S.banner, ...S.error } },
+                : null,
+              state && state.lastWriteError
+                ? h('div', { className: 'wg-banner wg-banner--error', style: { ...S.banner, ...S.error } },
                   tt('warn.write').replace('{error}', String(state.lastWriteError)))
-              : null,
-            h(GateBody, {
-              state: state,
-              off: disabled,
-              skills: skills,
-              explorerPath: selectedPath,
-              onSetDisabled: setDisabled,
-            })))
+                : null)),
+          // 分区卡 3 + 4：外观（details 自带外框）与 GateBody（诊断 / 控件带 / 卡片清单）。
+          // 修复：这里的 details 以前少了一层归属 —— 它前面多写了一个 `)`，把 root 提前
+          // 关掉了，后面的 S.scroll 变成逗号表达式的第二项 —— 侧栏实际只渲染了滚动区，
+          // 标题、副标题、外观从来没上过屏（用户：「找不到外观这个设置了」）。
+          // 2026-12-18：外观整块默认收起 —— 滑杆 + 预览 + 提示原本固定占 230px，
+          // 把插件清单压到面板最底部（用户：「界面长条布局不友好」）。
+          // 2026-12-19：外观默认展开。上一轮为了「把清单顶上移」把它折成一行，
+          // 结果用户再也找不到自己参与设计过的滑杆和示例项（「外观条和示例项全都
+          // 消失了」）。折叠仍然保留，但默认是打开的。
+          h('details', { className: 'wg-details', open: true },
+            h('summary', null,
+              h('span', { className: 'wg-grow', style: S.grow }, tt('appearance')),
+              h('span', { className: 'wg-range-val', 'data-wg-op': '1' }, String(opacity) + '%')),
+            h('div', { className: 'wg-details-body' },
+              h('div', { className: 'wg-range' },
+                // 不受控滑杆：拖动中 DOM 持有指针产生的值（见 useRangeValue）。
+                h('input', {
+                  ref: range.ref,
+                  type: 'range', min: '0', max: '100', step: '1',
+                  defaultValue: opacity,
+                  onPointerDown: range.grab,
+                  onKeyDown: range.grab,
+                  onChange: onOpacityInput,
+                  onPointerUp: function (event) { range.drop(); commitOpacity(event) },
+                  onKeyUp: function (event) { commitOpacity(event); range.drop() },
+                  onBlur: commitOpacity,
+                  'aria-label': tt('appearance.opacity'),
+                }),
+                h('span', { className: 'wg-range-val', 'data-wg-op': '1' }, String(opacity) + '%')),
+              h('div', { className: 'wg-preview' },
+                h('div', { className: 'wg-preview-copy' },
+                  h('p', null, tt('appearance.preview.copy'))),
+                h('div', { className: 'wg-preview-chipwrap' },
+                  h('div', { className: 'wg-chip', style: S.chip, title: tt('chip.title') },
+                    h(PanelIcon, { size: 13 }),
+                    h('span', { style: S.chipText }, previewWorkspace),
+                    h('span', { style: S.chipMeta }, tt('skills') + ' 7 / ' + tt('plugins') + ' 23'),
+                    h('span', { className: 'wg-pill wg-pill--on' }, tt('armed'))))),
+              h('div', { className: 'wg-preview-rows' },
+                [previewOfficial, previewCommunity].filter(Boolean).map(function (group) {
+                  return h('div', { key: group.pkg, className: cardClass(group.kind), style: { ...S.card, padding: '5px 8px' } },
+                    h('div', { className: 'wg-card-head', style: S.cardHead },
+                      h('div', { className: 'wg-grow', style: { ...S.grow, minWidth: 0 } },
+                        h('div', { className: 'wg-card-title', style: { fontSize: 12, fontFamily: C.mono } }, group.pkg),
+                        h('div', { className: 'wg-card-desc', style: { ...S.skillDesc, marginTop: 2 } }, group.description || srcLabel(group.kind))),
+                      h('span', { className: srcClass(group.kind) }, srcLabel(group.kind))))
+                })),
+              h('div', { className: 'wg-hint', style: { ...S.hint, marginTop: 6 } }, tt('appearance.preview.hint')))),
+          h(GateBody, {
+            state: state,
+            off: disabled,
+            skills: skills,
+            explorerPath: selectedPath,
+            onSetDisabled: setDisabled,
+          })))
     }
 
     /**
@@ -1611,7 +1948,7 @@ window.__ModuleLoader__.load({
       const [notice, setNotice] = useState('')
       const [error, setError] = useState('')
       const [busy, setBusy] = useState(false)
-      const [opacity, setOpacity] = useState(DEFAULT_SURFACE_OPACITY)
+      const [opacity, setOpacity] = useState(initialSurfaceOpacity)
 
       const injectedSessionId = props && props.sessionId
       const sessionId = useCurrentSessionId(ctx, injectedSessionId)
@@ -1620,8 +1957,8 @@ window.__ModuleLoader__.load({
       const workspaceId = !sessionId
         ? ''
         : (items.find(function (item) {
-            return Array.isArray(item.sessionIds) && item.sessionIds.includes(sessionId)
-          }) || {}).workspaceId || ''
+          return Array.isArray(item.sessionIds) && item.sessionIds.includes(sessionId)
+        }) || {}).workspaceId || ''
       const skills = useSkills(workspaceId)
       const workspacePath = useMemo(function () {
         const rows = (state && Array.isArray(state.workspaces)) ? state.workspaces : []
@@ -1646,11 +1983,14 @@ window.__ModuleLoader__.load({
       }, [])
 
       useEffect(function () { load() }, [load])
-      useEffect(function () { applySurfaceOpacity(opacity) }, [opacity])
+      useEffect(function () { applySurfaceOpacity(opacity) }, [opacity, open])
       // 与侧栏面板同一套语义：onChange 只写 CSS 变量与标签文本（不 setState），
       // 松手/回车/失焦才落盘。
       const opacityRef = useRef(opacity)
       useEffect(function () { opacityRef.current = opacity }, [opacity])
+      // 不受控滑杆的 DOM 句柄：拖动期间 React 不回写，否则 10s 轮询会把
+      // 滑块弹回旧值。Panel 与这里各持一份，两者共用 /appearance。
+      const range = useRangeValue(opacity)
       const onOpacityInput = function (event) {
         opacityRef.current = paintOpacity(event.target.value)
       }
@@ -1665,19 +2005,30 @@ window.__ModuleLoader__.load({
       // keyed on `state`: the 10s poll and the post-save reload both replace
       // `state`, and re-deriving `disabled` from it would throw away edits
       // the user has just made in the open popover.
+      // 这份 disabled 属于哪个工作区。从切换到 /state 响应回来之间，disabled 里
+      // 还是上一个工作区的开关，而 /disabled 只校验 id 是否存在于 loader、
+      // 从不校验它是否属于被写入的工作区 —— 在这个窗口里点保存，会把 A 的策略
+      // 静默写到 B 上。所以响应没回来之前不允许保存。
+      const [policyFor, setPolicyFor] = useState('')
       useEffect(function () {
-        if (!workspaceId) {
-          setDisabled([])
-          return
-        }
+        setDisabled([])
+        setPolicyFor('')
+        if (!workspaceId) return
         let alive = true
         send(ROUTE + '/state', 'GET')
           .then(function (payload) {
             if (!alive) return
             const row = (((payload && payload.workspaces) || [])).find(function (item) { return item.workspaceId === workspaceId })
             setDisabled(row && Array.isArray(row.disabled) ? row.disabled.slice() : [])
+            setPolicyFor(workspaceId)
           })
-          .catch(function () {})
+          .catch(function (err) {
+            // 以前这里是空 catch：请求失败时 disabled 永远停在旧值，浮层照样能
+            // 保存，于是把旧工作区的列表写进新工作区，而且没有任何提示。
+            if (!alive) return
+            setError(describeError(err, tt))
+            setPolicyFor('')
+          })
         return function () { alive = false }
       }, [workspaceId])
 
@@ -1700,7 +2051,7 @@ window.__ModuleLoader__.load({
         const timer = setTimeout(function () {
           send(ROUTE + '/follow', 'POST', { workspaceId: workspaceId })
             .then(function () { load() })
-            .catch(function () {})
+            .catch(function () { })
         }, 400)
         return function () { clearTimeout(timer) }
       }, [autoFollow, workspaceId, load])
@@ -1814,80 +2165,90 @@ window.__ModuleLoader__.load({
           ? { ...S.popover, position: 'fixed', left: pos.left, top: pos.top, right: 'auto', width: pos.width, maxWidth: 'none' }
           : S.popover,
       },
-      h('div', { style: S.popHeader },
-        h('span', { className: 'wg-title', style: S.popTitle }, (row && row.title) || workspaceId),
-        h('span', { style: S.grow }),
-        h('button', { className: 'wg-btn', style: S.btn, onClick: function () { setOpen(false) } }, tt('chip.close'))),
-      h('div', { className: 'wg-mono', style: S.popPath }, workspaceId),
-      error ? h('div', { className: 'wg-banner wg-banner--error', style: { ...S.banner, ...S.error } }, String(error)) : null,
-      notice ? h('div', { className: 'wg-banner wg-banner--ok', style: { ...S.banner, ...S.notice } }, String(notice)) : null,
-      h('div', { style: S.actions },
-        h('button', {
-          className: armed ? 'wg-btn' : 'wg-btn wg-btn--primary',
-          style: armed ? S.btn : S.btnPrimary,
-          disabled: busy,
-          onClick: function () {
-            run(function () {
-              return send(ROUTE + '/arm', 'POST', { workspaceId: workspaceId, armed: !armed })
-            }, armed ? tt('notice.unarmed') : tt('notice.armed'))
-          },
-        }, armed ? tt('action.unarm') : tt('action.arm')),
-        h('button', {
-          className: 'wg-btn',
-          style: S.btn,
-          disabled: busy,
-          title: tt('chip.follow.hint'),
-          onClick: function () {
-            run(function () {
-              return send(ROUTE + '/follow', 'POST', { enable: !followOn, workspaceId: workspaceId })
-            }, followOn ? tt('chip.follow.off.done') : tt('chip.follow.on.done'))
-          },
-        }, followOn ? tt('chip.follow.on') : tt('chip.follow.off')),
-        h('span', { style: S.grow }),
-        h('button', {
-          className: 'wg-btn wg-btn--primary',
-          style: S.btnPrimary,
-          disabled: busy,
-          onClick: function () {
-            run(function () {
-              return send(ROUTE + '/disabled', 'PUT', { workspaceId: workspaceId, ids: off })
-                .then(function () {
-                  const current = ((state && state.workspaces) || []).find(function (item) { return item.workspaceId === workspaceId })
-                  if (!current || !current.armed) {
-                    return send(ROUTE + '/arm', 'POST', { workspaceId: workspaceId, armed: true })
-                  }
-                })
-            }, saveMessage(state, off))
-          },
-        }, tt('action.save'))),
-      // 2026-12-18：外观滑杆此前只加在侧栏面板上，而用户天天打开的是这个
-      // 360px 的 chip 浮层 —— 于是「找不到外观」。两处都要有，且共用同一个
-      // /appearance 接口与同一份 CSS 变量。
-      h('details', { className: 'wg-details' },
-        h('summary', null,
-          h('span', { className: 'wg-grow', style: S.grow }, tt('appearance')),
-          h('span', { className: 'wg-range-val', 'data-wg-op': '1' }, String(opacity) + '%')),
-        h('div', { className: 'wg-details-body' },
-          h('div', { className: 'wg-range' },
-            h('input', {
-              type: 'range', min: 0, max: 100, step: 1, value: opacity,
-              'aria-label': tt('appearance.opacity'),
-              onChange: onOpacityInput,
-              onPointerUp: commitOpacity,
-              onKeyUp: commitOpacity,
-              onBlur: commitOpacity,
-            }),
+        h('div', { style: S.popHead },
+          h('div', { style: S.popHeader },
+            h('span', { className: 'wg-title', style: S.popTitle }, (row && row.title) || workspaceId),
+            state && state.pluginVersion ? h('span', { className: 'wg-ver' }, 'v' + state.pluginVersion) : null,
+            h('span', { style: S.grow }),
+            h('button', { className: 'wg-btn', style: S.btn, onClick: function () { setOpen(false) } }, tt('chip.close'))),
+          h('div', { className: 'wg-mono', style: S.popPath }, workspaceId)),
+        error ? h('div', { className: 'wg-banner wg-banner--error', style: { ...S.banner, ...S.error } }, String(error)) : null,
+        notice ? h('div', { className: 'wg-banner wg-banner--ok', style: { ...S.banner, ...S.notice } }, String(notice)) : null,
+        h('div', { style: S.actions },
+          h('button', {
+            className: armed ? 'wg-btn' : 'wg-btn wg-btn--primary',
+            style: armed ? S.btn : S.btnPrimary,
+            disabled: busy,
+            onClick: function () {
+              run(function () {
+                return send(ROUTE + '/arm', 'POST', { workspaceId: workspaceId, armed: !armed })
+              }, armed ? tt('notice.unarmed') : tt('notice.armed'))
+            },
+          }, armed ? tt('action.unarm') : tt('action.arm')),
+          h('button', {
+            className: 'wg-btn',
+            style: S.btn,
+            disabled: busy,
+            title: tt('chip.follow.hint'),
+            onClick: function () {
+              run(function () {
+                return send(ROUTE + '/follow', 'POST', { enable: !followOn, workspaceId: workspaceId })
+              }, followOn ? tt('chip.follow.off.done') : tt('chip.follow.on.done'))
+            },
+          }, followOn ? tt('chip.follow.on') : tt('chip.follow.off')),
+          h('span', { style: S.grow }),
+          h('button', {
+            className: 'wg-btn wg-btn--primary',
+            style: S.btnPrimary,
+            // 策略还没加载完（或加载失败）时禁止保存：见 policyFor 的 effect。
+            disabled: busy || policyFor !== workspaceId,
+            onClick: function () {
+              run(function () {
+                return send(ROUTE + '/disabled', 'PUT', { workspaceId: workspaceId, ids: off })
+                  .then(function () {
+                    const current = ((state && state.workspaces) || []).find(function (item) { return item.workspaceId === workspaceId })
+                    if (!current || !current.armed) {
+                      return send(ROUTE + '/arm', 'POST', { workspaceId: workspaceId, armed: true })
+                    }
+                  })
+              }, saveMessage(state, off))
+            },
+          }, tt('action.save'))),
+        // 2026-12-18：外观滑杆此前只加在侧栏面板上，而用户天天打开的是这个
+        // 360px 的 chip 浮层 —— 于是「找不到外观」。两处都要有，且共用同一个
+        // /appearance 接口与同一份 CSS 变量。
+        h('details', { className: 'wg-details' },
+          h('summary', null,
+            h('span', { className: 'wg-grow', style: S.grow }, tt('appearance')),
             h('span', { className: 'wg-range-val', 'data-wg-op': '1' }, String(opacity) + '%')),
-          h('div', { className: 'wg-hint', style: { ...S.hint, marginTop: 6 } }, tt('appearance.opacity.hint')))),
-      state
-        ? h(GateBody, {
+          h('div', { className: 'wg-details-body' },
+            h('div', { className: 'wg-range' },
+              // 不受控滑杆：拖动中 DOM 持有指针产生的值（见 useRangeValue）。
+              h('input', {
+                ref: range.ref,
+                type: 'range', min: '0', max: '100', step: '1',
+                defaultValue: opacity,
+                onPointerDown: range.grab,
+                onKeyDown: range.grab,
+                onChange: onOpacityInput,
+                onPointerUp: function (event) { range.drop(); commitOpacity(event) },
+                onKeyUp: function (event) { commitOpacity(event); range.drop() },
+                onBlur: commitOpacity,
+                'aria-label': tt('appearance.opacity'),
+              }),
+              h('span', { className: 'wg-range-val', 'data-wg-op': '1' }, String(opacity) + '%')),
+            h('div', { className: 'wg-hint', style: { ...S.hint, marginTop: 6 } }, tt('appearance.opacity.hint')))),
+        state
+          ? h(GateBody, {
             state: state,
             off: off,
             skills: skills,
             explorerPath: workspacePath,
             onSetDisabled: setDisabled,
+            // 2026-12-19：chip 是轻量操作台 —— 不带诊断块、不带长说明行。
+            compact: true,
           })
-        : h('div', { className: 'wg-hint' }, tt('checking'))
+          : h('div', { className: 'wg-hint' }, tt('checking'))
       )
 
       return h('div', { ref: anchorRef, style: { position: 'relative', display: 'inline-flex', alignItems: 'center' } },
@@ -1913,7 +2274,7 @@ window.__ModuleLoader__.load({
             return ctx.locale.register(NS, DICT)
           } catch (error) {
             console.warn('[workspace-isolate] locale registration failed:', error)
-            return () => {}
+            return () => { }
           }
         },
         'workspace-isolate: dictionaries',
@@ -1938,7 +2299,7 @@ window.__ModuleLoader__.load({
         try { window.__workspaceIsolateSlots = slots } catch { /* ignore */ }
         try {
           ctx.effect(function () {
-            if (typeof slots.onEntryError !== 'function') return function () {}
+            if (typeof slots.onEntryError !== 'function') return function () { }
             return slots.onEntryError(function (slotKey, entry, error, info) {
               const crash = {
                 slotKey: safeString(slotKey),

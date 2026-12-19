@@ -3,3 +3,11 @@ node_modules/
 Thumbs.db
 *.log
 _dist/
+
+# 发布/备份残留（审计 P1：仓库根目录曾出现 CON 与 package.json.bak-*）
+*.bak-*
+CON
+CON.*
+.env
+.env.*
+!.env.example
