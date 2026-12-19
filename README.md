@@ -180,8 +180,10 @@ CSS 的 `content` 里不许出现中文（切英文界面会露馅）；`badge.g
 ## CI
 
 `verify.yml`：`changes`（变更分类，拿不到基线就全量，fail-closed）→ `plugin`（Ubuntu + Windows
-跑 hygiene + 行为回归 + 样式回归）/ `docs` → `result`（`ci/result`，总是运行）。
-分支保护只勾 `ci/result`。
+跑 hygiene + 行为回归 + 样式回归）/ `docs` → `result`（总是运行）。聚合 job 没有 `name:`，所以 check run 的名字就是 job id `result`。
+
+分支保护（main）：必须走 PR 才能合入，`result` 为必过检查（strict，要求分支为最新），
+禁止 force push 与删除，评论需全部 resolve，管理员不豁免。
 
 `plugin` 的矩阵是 `runs-on: ${{ matrix.os }}` + `os: [ubuntu-latest, windows-latest]`，
 两格都会跑：客户端 `client.js` 里既有 `documentElement` 也有 `fetch`，Windows 与 Linux 都要过。
