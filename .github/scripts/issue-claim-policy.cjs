@@ -1,5 +1,9 @@
-// Adapted from elysia395/dsh-wallpaper-engine (.github/scripts/issue-claim-policy.cjs) — MIT License. Kept behaviour-identical so this
-// repository follows the same claim flow; local changes are marked with [local].
+// Adapted from elysia395/dsh-wallpaper-engine (.github/scripts/issue-claim-policy.cjs) — MIT License.
+// Kept behaviour-identical so this repository follows the same claim flow; local changes are marked with [local].
+//
+// [local] 2026-12-19: the trigger moved from pull_request_target to workflow_run, because public repos now get
+// startup_failure on the former (no check run is ever created). This file follows upstream and keeps the
+// local withRetry patch around check-run writes.
 'use strict';
 
 const CHECK_NAME = 'issue-claim-policy';
@@ -12,6 +16,7 @@ const time = (value) => {
   return result;
 };
 const commentTime = (comment) => Math.max(time(comment.created_at), time(comment.updated_at || comment.created_at));
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function parseCommand(body) {
   const match = /^\/(assign|approve|unassign)(?:[ \t]+@?([a-z\d](?:[a-z\d-]*[a-z\d])?))?\s*$/i.exec(String(body || '').trim());
@@ -38,11 +43,10 @@ function permissionChecker(github, { owner, repo }) {
 }
 
 /**
- * [local] checks.create 之后立刻 checks.update 会落进 GitHub 的 check-run 传播窗口。
- * 实测：紧随 create 的 PATCH /repos/{owner}/{repo}/check-runs/{id} 回 404 "Not Found"，
- * 同一请求延后几十毫秒再发即成功（三次运行中主 update 3/3 失败，catch 里的补写 2/3 成功）。
- * 这里对 404 / 409 / 429 / 5xx 做有界退避重试，避免把「政策验证通过」的 PR 标成红 check；
- * 400 / 401 / 403 / 422 这类非瞬时状态直接抛出。
+ * [local] A checks.update issued right after checks.create can land in GitHub's check-run propagation lag:
+ * the immediate PATCH /repos/{owner}/{repo}/check-runs/{id} returns 404, the same request succeeds milliseconds
+ * later. Retry 404/409/429/5xx with bounded backoff so a policy-passing PR is not marked red; 400/401/403/422
+ * throw at once.
  */
 const RETRYABLE_STATUS = (status) => status === 404 || status === 409 || status === 429 || (status >= 500 && status <= 599);
 async function withRetry(operation, { attempts = 4, delayMs = 750 } = {}) {
@@ -192,22 +196,76 @@ async function evaluatePullRequest({ github, repoContext, pull, hasWrite = permi
   return { ok: reasons.length === 0, exempt: false, reasons, numbers };
 }
 
+async function resolvePullRequestsForRun({ github, repoContext, run, retryDelays = [1500, 3000] }) {
+  const direct = [...new Set((run.pull_requests || []).map((p) => p.number).filter(Boolean))];
+  if (direct.length) return direct;
+  if (!run.head_sha) return [];
+
+  // 不用 listPullRequestsAssociatedWithCommit 作为唯一兜底：fork PR 的 commit 关联
+  // 会受 API 最终一致性影响。按 open PR 的 head SHA 直接匹配是确定性的。
+  for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
+    const open = await github.paginate(github.rest.pulls.list, { ...repoContext, state: 'open', per_page: 100 });
+    const matched = [...new Set(open.filter((p) => p.head?.sha === run.head_sha).map((p) => p.number))];
+    if (matched.length) return matched;
+    if (attempt < retryDelays.length) await sleep(retryDelays[attempt]);
+  }
+  return [];
+}
+
+async function findLatestCheck({ github, repoContext, headSha }) {
+  const { data } = await github.rest.checks.listForRef({
+    ...repoContext, ref: headSha, check_name: CHECK_NAME, filter: 'latest', per_page: 1,
+  });
+  return (data.check_runs || []).find((check) => check.name === CHECK_NAME
+    && (!check.app || check.app.slug === 'github-actions')) || null;
+}
+
+async function writeCheck({ github, repoContext, headSha, checkId = null, status, conclusion, output }) {
+  let id = checkId;
+  if (!id) {
+    const existing = await findLatestCheck({ github, repoContext, headSha });
+    // 已完成的 check 不重新打开（API 语义不保证允许 completed → in_progress）；
+    // 新一次评估另起一个 in_progress run，最终结果取最新。
+    if (existing && !(status === 'in_progress' && existing.status === 'completed')) id = existing.id;
+  }
+  const payload = { ...repoContext, status };
+  if (conclusion) payload.conclusion = conclusion;
+  if (output) payload.output = output;
+  if (id) return (await withRetry(() => github.rest.checks.update({ ...payload, check_run_id: id }))).data;
+  return (await withRetry(() => github.rest.checks.create({ ...payload, name: CHECK_NAME, head_sha: headSha }))).data;
+}
+
+async function failClosedUnresolvedRun({ github, repoContext, core, run }) {
+  const existing = await findLatestCheck({ github, repoContext, headSha: run.head_sha });
+  // 已经有一个成功的 check（例如人工 dispatch 先跑过）时，不要把它降级成 failure；
+  // 分支保护已经得到结果，这里的职责只是防止"没有 check"。
+  if (existing?.conclusion === 'success') {
+    core.info(`issue-claim-policy already succeeded for ${run.head_sha}; unresolved workflow_run does not downgrade it.`);
+    return;
+  }
+  const summary = `verify run ${run.id} completed for ${run.head_sha}, but no open PR was found. `
+    + 'A failure check was created instead of leaving the required check waiting forever. '
+    + 'Re-run `issue-claim-policy` with `pull_number=<PR>` after the PR exists.';
+  await writeCheck({ github, repoContext, headSha: run.head_sha, checkId: existing?.id || null, status: 'completed', conclusion: 'failure',
+    output: { title: 'issue-claim-policy could not resolve the PR', summary } });
+  core.setFailed(summary);
+}
+
 async function enforcePullRequest({ github, context, core, number, hasWrite, dryRun = false }) {
   const repoContext = context.repo;
   const { data: pull } = await github.rest.pulls.get({ ...repoContext, pull_number: number });
   if (pull.state !== 'open') return { number, skipped: true };
   let check;
-  const checks = { ...repoContext, name: CHECK_NAME, head_sha: pull.head.sha };
   try {
-    if (!dryRun) ({ data: check } = await github.rest.checks.create({ ...checks, status: 'in_progress' }));
+    if (!dryRun) check = await writeCheck({ github, repoContext, headSha: pull.head.sha, status: 'in_progress' });
     const verdict = await evaluatePullRequest({ github, repoContext, pull, hasWrite });
     if (dryRun) return { number, ...verdict };
     const summary = verdict.ok
       ? (verdict.exempt ? 'Repository owner or collaborator with write permission: prior issue approval is not required.'
         : 'Every linked issue was accepted, requested and approved for this author before the PR was created.')
       : verdict.reasons.map((reason) => '- ' + reason).join('\n');
-    await withRetry(() => github.rest.checks.update({ ...repoContext, check_run_id: check.id, status: 'completed',
-      conclusion: verdict.ok ? 'success' : 'failure', output: { title: verdict.ok ? 'Issue claim policy passed' : 'Prior issue approval required', summary } }));
+    await writeCheck({ github, repoContext, headSha: pull.head.sha, checkId: check.id, status: 'completed',
+      conclusion: verdict.ok ? 'success' : 'failure', output: { title: verdict.ok ? 'Issue claim policy passed' : 'Prior issue approval required', summary } });
     if (!verdict.ok) {
       const comments = await github.paginate(github.rest.issues.listComments, { ...repoContext, issue_number: number, per_page: 100 });
       const previous = comments.find((comment) => sameUser(comment.user.login, 'github-actions[bot]') && comment.body.includes(COMMENT_MARKER));
@@ -293,4 +351,5 @@ async function run({ github, context, core, dryRun = false }) {
 }
 
 module.exports = { CHECK_NAME, COMMENT_MARKER, parseCommand, permissionChecker, withRetry, parseIssueReferences, findClaimRequest,
-  evaluatePullRequest, enforcePullRequest, recheckIssue, run };
+  evaluatePullRequest, enforcePullRequest, recheckIssue, run, resolvePullRequestsForRun, findLatestCheck, writeCheck, failClosedUnresolvedRun,
+  withRetry };
